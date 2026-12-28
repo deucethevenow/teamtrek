@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { db } from '../services/dataService';
 import { GlobalProgress, TeamStats } from '../types';
 import { MapPin, Flag, Flame, Clock, Zap, Trophy } from 'lucide-react';
-import { CONVERSION_RATES, getFunInsight, TEAM_AVG_GOAL, GLOBAL_GOAL } from '../constants';
+import { CONVERSION_RATES, getFunInsight, DAILY_GOAL } from '../constants';
 
 const JourneyMap: React.FC = () => {
   const [progress, setProgress] = useState<GlobalProgress | null>(null);
@@ -39,15 +39,13 @@ const JourneyMap: React.FC = () => {
               The Squad Race
             </h2>
             <span className="text-xs font-bold uppercase text-gray-400 bg-gray-100 px-2 py-1 rounded">
-              Goal: {((GLOBAL_GOAL / 2) / 1000).toFixed(0)}k Total
+              Goal: {DAILY_GOAL.toLocaleString()} avg / walker / day
             </span>
         </div>
 
         <div className="space-y-6">
           {teamStats.map((stat) => {
-             // Calculate percentage towards the Team Total Goal (half of global goal)
-             const teamGoal = GLOBAL_GOAL / 2; // Half of global goal per team
-             const actualPercentage = (stat.totalSteps / teamGoal) * 100;
+             const actualPercentage = (stat.averageSteps / DAILY_GOAL) * 100;
              const displayPercentage = Math.min(100, Math.max(1, actualPercentage)); // Min 1% for visual bar
              const isLead = teamStats.length > 0 && stat.team.id === teamStats[0].team.id;
 
@@ -76,11 +74,11 @@ const JourneyMap: React.FC = () => {
                         {actualPercentage.toFixed(1)}%
                       </span>
                       <span className={isLead ? 'text-cyan-600 font-bold' : 'text-gray-500'}>
-                        {stat.totalSteps.toLocaleString()}
+                        {stat.averageSteps.toLocaleString()}
                       </span>
                       <span className="text-gray-400">of</span>
                       <span className="text-gray-500 font-semibold">
-                        {(teamGoal / 1000).toFixed(0)}k
+                        {DAILY_GOAL.toLocaleString()}
                       </span>
                     </div>
                   </div>
@@ -125,7 +123,7 @@ const JourneyMap: React.FC = () => {
             <span>Start</span>
             <span className="flex items-center text-cyan-600">
               <Flag size={12} className="mr-1" />
-              Global Goal: {(progress.goal / 1000000).toFixed(2)}M
+              Global Goal: {progress.goal.toLocaleString()}
             </span>
           </div>
           
@@ -153,7 +151,7 @@ const JourneyMap: React.FC = () => {
 
         <div className="text-center mt-4 mb-6">
           <div className="inline-flex items-center gap-3 bg-cyan-50 px-4 py-2 rounded-full border border-cyan-100">
-            <span className="text-2xl font-extrabold text-cyan-600">{progress.percentage.toFixed(1)}%</span>
+            <span className="text-2xl font-extrabold text-cyan-600">{progress.percentage}%</span>
             <div className="text-left">
               <p className="text-xs font-bold text-gray-500 uppercase">Progress</p>
               <p className="text-sm text-gray-600">

@@ -8,6 +8,7 @@ interface MilestoneCelebrationProps {
     description: string;
   };
   totalSteps: number;
+  goal: number;
   triggeredBy?: {
     username: string;
     avatar_emoji: string;
@@ -65,6 +66,7 @@ const ConfettiEffect: React.FC = () => {
 const MilestoneCelebration: React.FC<MilestoneCelebrationProps> = ({
   grandPrize,
   totalSteps,
+  goal,
   triggeredBy,
   onClose
 }) => {
@@ -155,22 +157,9 @@ const MilestoneCelebration: React.FC<MilestoneCelebrationProps> = ({
               <Sparkles className="text-yellow-500" size={18} />
             </div>
 
-            <p className="text-xs text-gray-500 italic mb-2">No, it's not a beach vacation... 🏖️</p>
-
-            <div className="text-5xl mb-2 drop-shadow-sm">💪 OR 🧘</div>
-            <h3 className="text-lg font-bold text-gray-900 mb-3">YOUR CHOICE:</h3>
-
-            <div className="space-y-3 text-left">
-              <div className="bg-white/60 rounded-lg p-3">
-                <p className="font-bold text-gray-800">💪 BowFlex Dumbbells</p>
-                <p className="text-xs text-gray-600">15 sets of weights in ONE! 5-52.5 lbs. Basically a gym under your desk.</p>
-              </div>
-              <div className="text-gray-400 text-xs font-bold">— OR —</div>
-              <div className="bg-white/60 rounded-lg p-3">
-                <p className="font-bold text-gray-800">🧘 3 Premium Massages</p>
-                <p className="text-xs text-gray-600">Three 60-min sessions. Your legs walked 2M+ steps - they deserve royalty treatment!</p>
-              </div>
-            </div>
+            <div className="text-5xl mb-2 drop-shadow-sm">{grandPrize.emoji}</div>
+            <h3 className="text-lg font-bold text-gray-900 mb-2">{grandPrize.title}</h3>
+            <p className="text-sm text-gray-600">{grandPrize.description}</p>
 
             <div className="mt-4 pt-3 border-t border-yellow-200">
               <div className="flex items-center justify-center gap-1 text-xs text-yellow-700">
@@ -188,7 +177,7 @@ const MilestoneCelebration: React.FC<MilestoneCelebrationProps> = ({
           </button>
 
           <p className="text-xs text-gray-400 mt-3">
-            Only 1,085,000 more steps to go!
+            {goal > totalSteps ? `Only ${(goal - totalSteps).toLocaleString()} more steps to go!` : 'Group goal reached!'}
           </p>
         </div>
       </div>

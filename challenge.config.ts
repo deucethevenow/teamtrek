@@ -1,0 +1,163 @@
+/**
+ * ============================================================================
+ *  THE ONE FILE YOU EDIT TO RUN A CHALLENGE
+ * ============================================================================
+ * Dates, people, squads, prizes and daily twists all live here. The website,
+ * the Slack bot and the prize drawings all read from this file.
+ * After editing: redeploy (scripts/deploy.sh). Existing steps are kept.
+ */
+
+export const CHALLENGE = {
+  appName: 'recess',
+  /** Used in copy: "The January Step Challenge" */
+  monthLabel: 'January',
+  /** YYYY-MM-DD, inclusive, in `timezone` */
+  start: '2027-01-01',
+  end: '2027-01-31',
+  timezone: 'America/Denver',
+  dailyGoal: 7000,
+  /** % of the week's goal needed to enter the weekly raffle */
+  rafflePct: 0.6,
+  /** % of the month's goal needed to enter the grand prize drawing */
+  grandPrizePct: 0.7,
+  /** Highest number accepted in one entry (last year's best day was 31,470) */
+  maxStepsPerEntry: 50000,
+};
+
+/**
+ * Raffle weeks. Jan 1, 2027 is a Friday, so week 1 is a longer "kickoff"
+ * stretch and weeks 2-4 run Monday-Sunday. Each winner is drawn in the 9 AM
+ * post the morning after the week ends (always a Monday).
+ * The qualifying number scales with the length of the week.
+ */
+export const WEEKS = [
+  { week: 1, start: '2027-01-01', end: '2027-01-10' },
+  { week: 2, start: '2027-01-11', end: '2027-01-17' },
+  { week: 3, start: '2027-01-18', end: '2027-01-24' },
+  { week: 4, start: '2027-01-25', end: '2027-01-31' },
+];
+
+/** Squads are scored on average daily steps per walker, so uneven sizes are fair. */
+export const SQUADS = [
+  { id: 1, name: 'The Cloud Walkers', color_hex: 'from-cyan-400 to-blue-500', icon: '☁️' },
+  { id: 2, name: 'The Mood Lifters', color_hex: 'from-orange-300 to-pink-400', icon: '✨' },
+];
+
+/**
+ * Starting roster. Others can add themselves in Slack with `/logsteps join`
+ * (they land on the smaller squad), so you only edit this to change a name,
+ * emoji or squad. In Slack: profile > ... > "Copy member ID".
+ */
+export const ROSTER = [
+  { username: 'Jack', slack_user_id: 'U06FBCJUU', team_id: 1, avatar_emoji: '🧗‍♂️' },
+  { username: 'Deuce', slack_user_id: 'U06FDAS93', team_id: 1, avatar_emoji: '🧢' },
+  { username: 'Ali', slack_user_id: 'U0APEDK5BC2', team_id: 1, avatar_emoji: '🚀' },
+  { username: 'Courtney', slack_user_id: 'U09NCCX1KMZ', team_id: 2, avatar_emoji: '🏄‍♀️' },
+  { username: 'Anderson', slack_user_id: 'U023CK0NK63', team_id: 2, avatar_emoji: '🎯' },
+];
+
+/** Emojis handed out to people who join from Slack */
+export const JOINER_EMOJIS = ['🦊', '🐢', '🦄', '🐝', '🦖', '🐙', '🦩', '🐧', '🦥', '🐿️'];
+
+/**
+ * PRIZES ARE A PROPOSAL. While this is false, the app and Slack say
+ * "Mystery Prize" everywhere. Flip to true once the prizes are approved.
+ */
+export const PRIZES_APPROVED = false;
+
+export const WEEKLY_PRIZES = [
+  {
+    week: 1,
+    title: 'Fresh Kicks Fund',
+    emoji: '👟',
+    description: '$120 toward new walking shoes, any brand. Start the year on a good foot. Two, actually.',
+    benefit: 'Better shoes = happier knees, hips and back',
+    tip: 'Walking shoes lose cushioning after roughly 300-500 miles. If yours have seen a few birthdays, it might be time.',
+  },
+  {
+    week: 2,
+    title: '60-Minute Massage',
+    emoji: '💆',
+    description: 'A 60-minute massage at the spot of your choice (up to $120). Your calves have filed a formal request.',
+    benefit: 'Recovery counts as training',
+    tip: 'Rest is when your body adapts to all that walking. An easy day is part of the plan, not a break from it.',
+  },
+  {
+    week: 3,
+    title: 'Weighted Walking Vest',
+    emoji: '🦺',
+    description: 'An adjustable weighted vest (up to $80) to turn a normal walk into a workout. Looking tactical at the grocery store is a free bonus.',
+    benefit: 'Same walk, more work',
+    tip: 'Hills, stairs and a faster pace all make the same number of steps work harder for you.',
+  },
+  {
+    week: 4,
+    title: 'Happy Feet Recovery Kit',
+    emoji: '🦶',
+    description: 'Heated foot massager plus really good socks (up to $100). You have earned the right to sit down.',
+    benefit: 'For the feet that got you through January',
+    tip: 'A few minutes of calf and foot stretching after a long walk can help you feel fresher the next day.',
+  },
+];
+
+export const GRAND_PRIZE = {
+  title: 'Under-Desk Walking Pad OR $250 Wellness Credit',
+  emoji: '🏆',
+  description: 'Winner picks: (A) an under-desk walking pad so every meeting is a walking meeting, or (B) a $250 wellness credit for anything that keeps you moving: gym, classes, gear, massages.',
+};
+
+/**
+ * DAILY TWIST. One per day, announced in the 9 AM post. Completing it adds one
+ * bonus ticket to that week's raffle (you still have to qualify for the raffle).
+ * The list repeats. Day 1 must not be a "beatYesterday" twist.
+ *
+ * kinds: target        reach `steps` for the day
+ *        beatYesterday beat your own total from the day before by `steps`
+ *        bonus         log the `activity`
+ *        combo         reach `steps` AND log any bonus activity
+ *        squad         everyone on your squad reaches `steps`
+ *        closest       closest to `steps` without going over
+ */
+export type Twist = {
+  kind: 'target' | 'beatYesterday' | 'bonus' | 'combo' | 'squad' | 'closest';
+  label: string;
+  icon: string;
+  description: string;
+  steps?: number;
+  activity?: string;
+};
+
+export const TWISTS: Twist[] = [
+  { kind: 'target', steps: 7000, label: 'First Footprints', icon: '👣', description: 'Hit the 7,000 daily goal.' },
+  { kind: 'beatYesterday', steps: 1, label: 'Beat Yesterday You', icon: '🪞', description: 'Log more steps than you did yesterday. Even one more counts.' },
+  { kind: 'squad', steps: 3000, label: 'No Walker Left Behind', icon: '🤝', description: 'Everyone on your squad logs 3,000+ steps. All or nothing. Go bug your teammates.' },
+  { kind: 'bonus', activity: 'Bonus: Stretch', label: 'Bend, Don\'t Break', icon: '🤸', description: 'Log a yoga or stretch session: `/logsteps stretch`' },
+  { kind: 'closest', steps: 8888, label: 'The Steps Are Right', icon: '🎰', description: 'Finish closest to 8,888 steps without going over. One winner (ties share it).' },
+  { kind: 'target', steps: 10000, label: '10K Club', icon: '🔟', description: 'Reach 10,000 steps.' },
+  { kind: 'bonus', activity: 'Bonus: Hydration', label: 'Hydro Homies', icon: '💧', description: 'Drink 8 glasses and log it: `/logsteps hydration`' },
+  { kind: 'combo', steps: 5000, label: 'Combo Move', icon: '🕹️', description: '5,000+ steps AND any bonus activity.' },
+  { kind: 'beatYesterday', steps: 1000, label: 'Level Up', icon: '📈', description: 'Beat your own total from yesterday by 1,000+ steps.' },
+  { kind: 'bonus', activity: 'Bonus: Gratitude', label: 'Thank-You Walk', icon: '💌', description: 'Thank someone while you walk, then log it: `/logsteps gratitude`' },
+];
+
+/** Bonus activities: fixed step value each. `alias` is what you type after /logsteps */
+export const BONUS_ACTIVITIES = [
+  { type: 'Bonus: Lifting', alias: 'lifting', label: 'Lift / Weights', steps: 1500, description: 'Building strength increases bone density & metabolism.', icon: 'Dumbbell' },
+  { type: 'Bonus: Detox', alias: 'detox', label: 'Digital Detox', steps: 1200, description: '< 2 hrs screen time. Disconnect to reconnect.', icon: 'SmartphoneOff' },
+  { type: 'Bonus: Cold Plunge', alias: 'plunge', label: 'Cold Plunge', steps: 1000, description: 'Brrr. Counts double for bravery (not really).', icon: 'Snowflake' },
+  { type: 'Bonus: Sauna', alias: 'sauna', label: 'Sauna Session', steps: 800, description: 'Sweat it out and recover.', icon: 'ThermometerSun' },
+  { type: 'Bonus: Stretch', alias: 'stretch', label: 'Yoga / Stretch', steps: 750, description: 'Improves flexibility and helps you unwind.', icon: 'Move' },
+  { type: 'Bonus: Sleep', alias: 'sleep', label: '8h Sleep', steps: 500, description: 'The ultimate performance enhancer.', icon: 'Moon' },
+  { type: 'Bonus: Hydration', alias: 'hydration', label: 'Hydration', steps: 300, description: 'Drink 8 glasses of water.', icon: 'Droplets' },
+  { type: 'Bonus: Gratitude', alias: 'gratitude', label: 'Gratitude', steps: 300, description: 'Shift your mindset. Thank someone.', icon: 'HeartHandshake' },
+];
+
+/** Journey map stops, as a fraction of the group goal */
+export const JOURNEY = [
+  { at: 0, label: 'Recess HQ' },
+  { at: 0.2, label: 'Blue Lagoon, Iceland' },
+  { at: 0.4, label: 'Kyoto Bamboo Forest' },
+  { at: 0.6, label: 'Machu Picchu' },
+  { at: 0.8, label: 'Great Barrier Reef' },
+  { at: 1, label: 'The Moon' },
+];

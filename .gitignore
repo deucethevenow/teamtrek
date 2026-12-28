@@ -17,8 +17,6 @@ build
 .env.test.local
 .env.production.local
 
-# Local configuration (contains your specific teams/users)
-config.ts
 
 # Logs
 logs
@@ -58,3 +56,5 @@ coverage
 *.pem
 .cache
 .temp
+
+dist-server

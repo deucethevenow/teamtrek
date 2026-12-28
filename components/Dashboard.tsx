@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { User, Badge } from '../types';
 import { db } from '../services/dataService';
-import { getHealthTip } from '../services/geminiService';
-import { DAILY_GOAL, BONUS_ACTIVITIES, RAFFLE_THRESHOLD_STEPS, WEEKLY_GOAL, GRAND_PRIZE_THRESHOLD_STEPS, CONVERSION_RATES, calculateMetrics, getFunInsight, getDetailedImpact, getTodaysQuest, getMoodAura } from '../constants';
+import { CHALLENGE, Twist } from '../challenge.config';
+import { addDays, daysBetween, dayNumber, minDate, prettyDate, TOTAL_DAYS, weekFor, weekThreshold } from '../shared/challenge';
+import { DAILY_GOAL, BONUS_ACTIVITIES, GRAND_PRIZE_THRESHOLD_STEPS, CONVERSION_RATES, calculateMetrics, getFunInsight, getDetailedImpact, getMoodAura } from '../constants';
 import { Plus, Flame, Droplets, Moon, Brain, ArrowUp, Ticket, Medal, CalendarClock, CheckCircle2, Crown, Users, Clock, Ruler, Zap, Footprints, Activity, MapPin, Info, Bell, Star, Dumbbell, Smartphone, Snowflake, ThermometerSun, Move, HeartHandshake, Wifi, WifiOff, RefreshCw, Calendar } from 'lucide-react';
 import PrizeTracker from './PrizeTracker';
 import MilestoneCelebration from './MilestoneCelebration';
@@ -14,11 +15,20 @@ interface DashboardProps {
 // New Logging Types
 type LogType = 'quick' | 'workout';
 
+const TIPS = [
+  'Drink water before your coffee! 💧',
+  'Take your next no-screen-share call on foot. 📞',
+  "Stuck on something? Walk around the block, then try again. 🧠",
+  'Stand up and stretch every hour. Your back will send a thank-you card. 🤸',
+  'Ten minutes of walking is about 1,000 steps. You have ten minutes. ⏱️',
+  'Park far away on purpose. Free steps! 🚗',
+];
+
 const Dashboard: React.FC<DashboardProps> = ({ user }) => {
   const [todaySteps, setTodaySteps] = useState(0);
   const [weeklySteps, setWeeklySteps] = useState(0);
   const [totalMonthSteps, setTotalMonthSteps] = useState(0);
-  const [tip, setTip] = useState('Loading good vibes...');
+  const [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
   const [showLogModal, setShowLogModal] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   
@@ -30,32 +40,36 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
   const [manualCals, setManualCals] = useState('');
   const [calculatedSteps, setCalculatedSteps] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' })); // Default to today in MT
+  const [selectedDate, setSelectedDate] = useState(minDate(db.today(), CHALLENGE.end)); // Default to today in MT
   
   // Gamification State
   const [streak, setStreak] = useState(0);
   const [badges, setBadges] = useState<Badge[]>([]);
-  const [questCompleted, setQuestCompleted] = useState(false);
+  const [twist, setTwist] = useState<{ twist: Twist | null; done: boolean; names: string[] }>({ twist: null, done: false, names: [] });
   
   // Raffle State
   const [hasEnteredWeekly, setHasEnteredWeekly] = useState(false);
   const [hasEnteredGrand, setHasEnteredGrand] = useState(false);
   const [weeklyParticipants, setWeeklyParticipants] = useState<User[]>([]);
   const [grandParticipants, setGrandParticipants] = useState<User[]>([]);
-  const [daysLeft, setDaysLeft] = useState(0);
-  const [currentDay, setCurrentDay] = useState(1);
   const [prizes, setPrizes] = useState<any[]>([]);
-  const [currentWeek, setCurrentWeek] = useState(1);
 
   // Milestone Celebration State
   const [showMilestoneCelebration, setShowMilestoneCelebration] = useState(false);
   const [milestoneData, setMilestoneData] = useState<{
     grandPrize: { emoji: string; title: string; description: string } | null;
     totalSteps: number;
+    goal: number;
     triggeredBy?: { username: string; avatar_emoji: string };
   } | null>(null);
 
-  const todaysQuest = getTodaysQuest();
+  const today = db.today();
+  const week = weekFor(today);
+  const currentWeek = week.week;
+  const RAFFLE_THRESHOLD_STEPS = weekThreshold(week);
+  const notStarted = today < CHALLENGE.start;
+  const canLog = !notStarted && today <= addDays(CHALLENGE.end, 1);
+  const daysLeft = Math.max(0, daysBetween(today, CHALLENGE.end) + 1);
   const moodAura = getMoodAura(todaySteps);
 
   const fetchData = async () => {
@@ -69,10 +83,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
     setTotalMonthSteps(mSteps);
     setIsOnline(db.getIsOnline());
     
-    // Check Quest Logic (Simplified for demo)
-    if (tSteps > (todaysQuest.targetValue || 2000)) {
-        setQuestCompleted(true);
-    }
+    setTwist(await db.getTwist(user.id));
 
     const userStats = await db.getUserStats();
     const myStats = userStats.find(u => u.user.id === user.id);
@@ -89,14 +100,6 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
     setWeeklyParticipants(wParts);
     setGrandParticipants(gParts);
 
-    setDaysLeft(db.getDaysLeftInMonth());
-    setCurrentDay(db.getCurrentDayOfMonth());
-
-    // Calculate current week (1-4 based on day of month)
-    const dayOfMonth = db.getCurrentDayOfMonth();
-    const week = Math.ceil(dayOfMonth / 7);
-    setCurrentWeek(Math.min(week, 4));
-
     // Fetch prizes
     try {
       const prizesRes = await fetch('/api/prizes');
@@ -108,10 +111,6 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
       console.error('Failed to fetch prizes:', err);
     }
 
-    if (tip === 'Loading good vibes...') {
-        const newTip = await getHealthTip(tSteps);
-        setTip(newTip);
-    }
   };
 
   useEffect(() => {
@@ -130,13 +129,14 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
 
         if (data.achieved && data.grandPrize) {
           // Check if user has already seen this celebration
-          const seenKey = `tt_milestone_50_seen_${user.id}`;
+          const seenKey = `tt_milestone_50_${CHALLENGE.start}_${user.id}`;
           const hasSeenCelebration = localStorage.getItem(seenKey);
 
           if (!hasSeenCelebration) {
             setMilestoneData({
               grandPrize: data.grandPrize,
               totalSteps: data.totalStepsAtTrigger,
+              goal: data.goal,
               triggeredBy: data.triggeredBy
             });
             setShowMilestoneCelebration(true);
@@ -152,7 +152,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
 
   // Handle milestone celebration close
   const handleMilestoneClose = () => {
-    const seenKey = `tt_milestone_50_seen_${user.id}`;
+    const seenKey = `tt_milestone_50_${CHALLENGE.start}_${user.id}`;
     localStorage.setItem(seenKey, 'true');
     setShowMilestoneCelebration(false);
   };
@@ -201,12 +201,12 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
         setManualMins('');
         setManualCals('');
         setLogType('quick');
-        setSelectedDate(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' })); // Reset to today
+        setSelectedDate(minDate(db.today(), CHALLENGE.end)); // Reset to today
 
         setShowLogModal(false);
         await fetchData(); 
     } catch (e) {
-        console.error(e);
+        alert((e as Error).message);
     } finally {
         setIsSubmitting(false);
     }
@@ -217,33 +217,15 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
     setIsSubmitting(true);
     try {
         await db.logActivity(user.id, steps, type, selectedDate);
-        setSelectedDate(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' })); // Reset to today
+        setSelectedDate(minDate(db.today(), CHALLENGE.end)); // Reset to today
         setShowLogModal(false);
         await fetchData();
     } catch (e) {
-        console.error(e);
+        alert((e as Error).message);
     } finally {
         setIsSubmitting(false);
     }
   }
-  
-  const handleEnterWeeklyRaffle = async () => {
-    if (weeklySteps < RAFFLE_THRESHOLD_STEPS) return;
-    const success = await db.enterWeeklyRaffle(user.id);
-    if (success) {
-      alert("🎟️ You're in! Good luck in this week's draw!");
-      fetchData();
-    }
-  };
-
-  const handleEnterGrandPrize = async () => {
-    if (totalMonthSteps < GRAND_PRIZE_THRESHOLD_STEPS) return;
-    const success = await db.enterGrandPrize(user.id);
-    if (success) {
-      alert("👑 You're in the Grand Prize Draw! Outstanding work!");
-      fetchData();
-    }
-  };
   
   const getBonusIcon = (iconName: string) => {
       switch(iconName) {
@@ -304,7 +286,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
            
            <div>
              <h1 className="text-2xl font-bold text-gray-900">Hi, {user.username}</h1>
-             <p className="text-gray-500 text-sm">Dec Challenge: <span className="font-bold text-cyan-600">Day {currentDay}</span></p>
+             <p className="text-gray-500 text-sm">{CHALLENGE.monthLabel} Challenge: <span className="font-bold text-cyan-600">{notStarted ? `starts ${prettyDate(CHALLENGE.start)}` : today > CHALLENGE.end ? 'complete!' : `Day ${dayNumber(today)} of ${TOTAL_DAYS}`}</span></p>
            </div>
         </div>
         <div className="flex flex-col items-end">
@@ -322,23 +304,27 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
         </div>
       </div>
 
-      {/* NEW: Daily Quest Card */}
+      {/* Daily Twist */}
+      {twist.twist && (
       <div className="bg-gray-900 rounded-2xl p-4 shadow-lg flex items-center justify-between relative overflow-hidden">
         <div className="absolute right-0 top-0 w-32 h-full bg-gradient-to-l from-cyan-500/20 to-transparent"></div>
         <div className="flex items-center relative z-10">
             <div className="bg-gray-800 p-3 rounded-xl mr-4 text-2xl border border-gray-700">
-                {todaysQuest.icon}
+                {twist.twist.icon}
             </div>
             <div>
                 <div className="flex items-center text-cyan-400 text-xs font-bold uppercase tracking-wider mb-1">
-                    <Bell size={12} className="mr-1" /> Recess Bell
+                    <Bell size={12} className="mr-1" /> Daily Twist
                 </div>
-                <h3 className="text-white font-bold text-sm">{todaysQuest.label}</h3>
-                <p className="text-gray-400 text-xs">{todaysQuest.description}</p>
+                <h3 className="text-white font-bold text-sm">{twist.twist.label}</h3>
+                <p className="text-gray-400 text-xs">{twist.twist.description.replace(/`/g, '')}</p>
+                <p className="text-cyan-400/80 text-[11px] mt-1">
+                  {twist.names.length > 0 ? `${twist.twist.kind === 'closest' ? 'Closest so far' : 'Done'}: ${twist.names.join(', ')}` : 'Nobody has it yet. +1 raffle ticket if you do!'}
+                </p>
             </div>
         </div>
         <div className="relative z-10">
-            {questCompleted ? (
+            {twist.done ? (
                 <div className="bg-yellow-500 text-gray-900 p-2 rounded-full shadow-lg shadow-yellow-500/20 animate-bounce">
                     <Star size={20} className="fill-current" />
                 </div>
@@ -347,6 +333,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
             )}
         </div>
       </div>
+      )}
 
       {/* Main Activity Card */}
       <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 relative overflow-hidden">
@@ -424,9 +411,10 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
         {/* Quick Log Button */}
         <button
           onClick={() => setShowLogModal(true)}
-          className="mt-6 w-full bg-gray-900 text-white py-3 rounded-xl font-bold text-lg shadow-lg shadow-gray-300 hover:shadow-xl hover:-translate-y-1 transition-all flex items-center justify-center"
+          disabled={!canLog}
+          className="mt-6 w-full disabled:opacity-40 bg-gray-900 text-white py-3 rounded-xl font-bold text-lg shadow-lg shadow-gray-300 hover:shadow-xl hover:-translate-y-1 transition-all flex items-center justify-center"
         >
-          <Plus className="mr-2" /> Log Activity
+          <Plus className="mr-2" /> {notStarted ? `Opens ${prettyDate(CHALLENGE.start)}` : canLog ? 'Log Activity' : 'Challenge complete'}
         </button>
       </div>
 
@@ -501,7 +489,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
                          </div>
                        </div>
                      )}
-                     <p className="text-emerald-200 text-xs mt-2">Hit 60% of weekly goal ({RAFFLE_THRESHOLD_STEPS.toLocaleString()})</p>
+                     <p className="text-emerald-200 text-xs mt-2">Reach {RAFFLE_THRESHOLD_STEPS.toLocaleString()} steps by {prettyDate(week.end)}. Each Daily Twist adds a ticket.</p>
                  </div>
              </div>
              
@@ -534,14 +522,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
                             <CheckCircle2 size={10} className="mr-1" /> Entered
                         </span>
                     ) : (
-                        weeklySteps >= RAFFLE_THRESHOLD_STEPS && (
-                            <button 
-                                onClick={handleEnterWeeklyRaffle}
-                                className="text-[10px] bg-white text-teal-900 px-3 py-1 rounded-md font-bold hover:bg-teal-50 shadow-sm"
-                            >
-                                Enter Now
-                            </button>
-                        )
+                        <span className="text-[10px] text-emerald-200">Entry is automatic</span>
                     )}
                 </div>
                 
@@ -583,7 +564,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
                          </div>
                        </div>
                      )}
-                     <p className="text-indigo-200 text-xs mt-2">Hit 70% of Dec goal ({GRAND_PRIZE_THRESHOLD_STEPS.toLocaleString()})</p>
+                     <p className="text-indigo-200 text-xs mt-2">Hit 70% of the {CHALLENGE.monthLabel} goal ({GRAND_PRIZE_THRESHOLD_STEPS.toLocaleString()})</p>
                  </div>
              </div>
              
@@ -616,14 +597,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
                             <CheckCircle2 size={10} className="mr-1" /> Locked In
                         </span>
                     ) : (
-                         totalMonthSteps >= GRAND_PRIZE_THRESHOLD_STEPS && (
-                            <button 
-                                onClick={handleEnterGrandPrize}
-                                className="text-[10px] bg-yellow-400 text-indigo-900 px-3 py-1 rounded-md font-bold hover:bg-yellow-300 shadow-sm"
-                            >
-                                Unlock
-                            </button>
-                        )
+                        <span className="text-[10px] text-indigo-200">Entry is automatic</span>
                     )}
                 </div>
                 
@@ -651,10 +625,10 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
                 <div className="text-6xl mb-4">🔒</div>
                 <h3 className="text-xl font-bold text-gray-300 mb-2">Grand Prize Locked</h3>
                 <p className="text-gray-400 text-sm">
-                  Team must reach 50% of company goal to unlock!
+                  Unlocks when we reach 50% of our group goal together!
                 </p>
                 <p className="text-gray-500 text-xs mt-2">
-                  Current progress: {companyProgress.toFixed(1)}%
+                  Current progress: {companyProgress}%
                 </p>
               </div>
             </div>
@@ -687,7 +661,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
       {!isOnline && (
         <div className="fixed bottom-20 md:bottom-6 left-1/2 transform -translate-x-1/2 z-50 bg-red-100 text-red-700 border border-red-200 shadow-lg rounded-full px-4 py-2 flex items-center text-xs font-bold animate-bounce">
             <WifiOff size={14} className="mr-2" /> 
-            Offline Mode
+            Can't reach the server
             <button onClick={() => fetchData()} className="ml-3 bg-white border border-red-200 rounded-full p-1 hover:bg-red-50">
                 <RefreshCw size={12} />
             </button>
@@ -713,11 +687,12 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' })}
+                min={CHALLENGE.start}
+                max={minDate(db.today(), CHALLENGE.end)}
                 className="w-full border border-cyan-200 rounded-lg px-4 py-2.5 text-sm font-semibold text-gray-900 focus:ring-2 focus:ring-cyan-500 outline-none bg-white"
               />
               <p className="text-xs text-gray-500 mt-2">
-                {selectedDate === new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' })
+                {selectedDate === db.today()
                   ? '📍 Logging for today'
                   : '⏪ Logging for a past date'}
               </p>
@@ -829,6 +804,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
         <MilestoneCelebration
           grandPrize={milestoneData.grandPrize}
           totalSteps={milestoneData.totalSteps}
+          goal={milestoneData.goal}
           triggeredBy={milestoneData.triggeredBy}
           onClose={handleMilestoneClose}
         />

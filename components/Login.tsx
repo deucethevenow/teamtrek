@@ -38,7 +38,8 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
   const handleUserSelect = async (userId: number) => {
     setLoggingInId(userId);
     try {
-      const user = await db.loginById(userId);
+      const user = (await db.getAllUsers()).find((u) => u.id === userId);
+      if (!user) throw new Error('User not found');
       onLogin(user);
     } catch (error) {
       console.error(error);
@@ -83,7 +84,7 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
                     <span className="text-3xl mr-3">{team.icon}</span>
                     <div>
                       <h2 className="text-xl font-bold text-gray-900">{team.name}</h2>
-                      <p className="text-xs text-gray-400 uppercase tracking-wider font-bold">Team {team.id}</p>
+                      <p className="text-xs text-gray-400 uppercase tracking-wider font-bold">{getTeamMembers(team.id).length} walkers</p>
                     </div>
                   </div>
 
@@ -118,7 +119,7 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
           )}
           
           <div className="text-center mt-8 text-xs text-gray-400 max-w-md mx-auto">
-            <p>Select your profile to continue. Your progress is automatically synced across all your devices.</p>
+            <p>Select your profile to continue. Not on the list? Type <strong>/logsteps join</strong> in Slack.</p>
           </div>
         </div>
 
@@ -127,7 +128,7 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
             {isOnline ? (
                 <span className="flex items-center"><Wifi size={14} className="mr-2" /> Connected to HQ</span>
             ) : (
-                <span className="flex items-center"><WifiOff size={14} className="mr-2" /> Offline Mode (Data saving locally)</span>
+                <span className="flex items-center"><WifiOff size={14} className="mr-2" /> Can't reach the server. Try refreshing.</span>
             )}
         </div>
       </div>

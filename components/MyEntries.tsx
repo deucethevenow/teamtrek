@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { User, ActivityLog } from '../types';
 import { db } from '../services/dataService';
 import { BONUS_ACTIVITIES } from '../constants';
+import { CHALLENGE } from '../challenge.config';
+import { minDate, todayIn } from '../shared/challenge';
 import {
   Pencil,
   Trash2,
@@ -76,18 +78,12 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
     if (isSubmitting || !editSteps || !editDate || !editActivityType) return;
     setIsSubmitting(true);
 
-    const success = await db.updateLog(
-      entryId,
-      parseInt(editSteps),
-      editActivityType,
-      editDate
-    );
-
-    if (success) {
+    try {
+      await db.updateLog(entryId, parseInt(editSteps), editActivityType, editDate);
       await fetchEntries();
       cancelEdit();
-    } else {
-      alert('Failed to update entry. Please try again.');
+    } catch (err: any) {
+      alert(err.message);
     }
     setIsSubmitting(false);
   };
@@ -96,13 +92,12 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
 
-    const success = await db.deleteLog(entryId);
-
-    if (success) {
+    try {
+      await db.deleteLog(entryId);
       await fetchEntries();
       setDeleteConfirmId(null);
-    } else {
-      alert('Failed to delete entry. Please try again.');
+    } catch (err: any) {
+      alert(err.message);
     }
     setIsSubmitting(false);
   };
@@ -288,7 +283,8 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
                                 type="date"
                                 value={editDate}
                                 onChange={(e) => setEditDate(e.target.value)}
-                                max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' })}
+                                min={CHALLENGE.start}
+                                max={minDate(todayIn(), CHALLENGE.end)}
                                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500 outline-none"
                               />
                             </div>

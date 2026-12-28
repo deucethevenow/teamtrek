@@ -1,54 +1,10 @@
+import { Badge } from './types';
+import { CHALLENGE } from './challenge.config';
 
-import { Team, Badge, DailyQuest } from './types';
-
-export const APP_NAME = "recess";
-export const DAILY_GOAL = 7000;
-export const DAYS_IN_MONTH = 31;
-
-// December Calculation: 10 Users * 7,000 steps * 31 Days = 2,170,000
-export const GLOBAL_GOAL = 10 * DAILY_GOAL * DAYS_IN_MONTH; 
-
-// Team Goal: The average steps per member needed to have a "perfect month"
-// 7k * 31 days = 217,000 steps per person
-export const TEAM_AVG_GOAL = DAILY_GOAL * DAYS_IN_MONTH;
-
-// Weekly Logic
-export const WEEKLY_GOAL = DAILY_GOAL * 7; // 49,000
-export const RAFFLE_THRESHOLD_PCT = 0.6; // 60%
-export const RAFFLE_THRESHOLD_STEPS = WEEKLY_GOAL * RAFFLE_THRESHOLD_PCT; 
-
-// Grand Prize Logic (Monthly)
-export const MONTHLY_INDIVIDUAL_GOAL = DAILY_GOAL * DAYS_IN_MONTH;
-export const GRAND_PRIZE_THRESHOLD_PCT = 0.7; // 70%
-export const GRAND_PRIZE_THRESHOLD_STEPS = MONTHLY_INDIVIDUAL_GOAL * GRAND_PRIZE_THRESHOLD_PCT;
-
-export const INITIAL_TEAMS: Team[] = [
-  { id: 1, name: "The Cloud Walkers", color_hex: "from-cyan-400 to-blue-500", icon: "☁️" },
-  { id: 2, name: "The Mood Lifters", color_hex: "from-orange-300 to-pink-400", icon: "✨" },
-];
-
-export const INITIAL_USERS = [
-  // Team 1
-  { id: 1, username: "Pam", team_id: 1, avatar_emoji: "🧘‍♀️", raffle_tickets: 0, grand_prize_entry: false, banked_steps: 0 },
-  { id: 2, username: "Victoria", team_id: 1, avatar_emoji: "🏃‍♀️", raffle_tickets: 0, grand_prize_entry: false, banked_steps: 0 },
-  { id: 3, username: "Jack", team_id: 1, avatar_emoji: "🧗‍♂️", raffle_tickets: 0, grand_prize_entry: false, banked_steps: 0 },
-  { id: 4, username: "Francisco", team_id: 1, avatar_emoji: "🚴‍♂️", raffle_tickets: 0, grand_prize_entry: false, banked_steps: 0 },
-  
-  // Team 2
-  { id: 5, username: "Claire", team_id: 2, avatar_emoji: "🤸‍♀️", raffle_tickets: 0, grand_prize_entry: false, banked_steps: 0 },
-  { id: 6, username: "Deuce", team_id: 2, avatar_emoji: "🧢", raffle_tickets: 0, grand_prize_entry: false, banked_steps: 0 },
-  { id: 7, username: "Courtney", team_id: 2, avatar_emoji: "🏄‍♀️", raffle_tickets: 0, grand_prize_entry: false, banked_steps: 0 },
-  { id: 8, username: "Arb", team_id: 2, avatar_emoji: "🕶️", raffle_tickets: 0, grand_prize_entry: false, banked_steps: 0 },
-];
-
-export const MILESTONES = [
-  { steps: 0, label: "Recess HQ" },
-  { steps: 500000, label: "Blue Lagoon, Iceland" },
-  { steps: 1000000, label: "Kyoto Bamboo Forest" },
-  { steps: 1500000, label: "Machu Picchu" },
-  { steps: 2000000, label: "Great Barrier Reef" },
-  { steps: 2480000, label: "The Moon (Almost)" },
-];
+/** Display helpers for the website. Dates, people, prizes and goals live in challenge.config.ts */
+export { BONUS_ACTIVITIES } from './challenge.config';
+export { DAILY_GOAL, GRAND_PRIZE_STEPS as GRAND_PRIZE_THRESHOLD_STEPS } from './shared/challenge';
+export const APP_NAME = CHALLENGE.appName;
 
 export const CONVERSION_RATES = {
     STEPS_PER_MILE: 2222, // 10,000 steps ≈ 4.5 miles (more accurate)
@@ -61,77 +17,9 @@ export const CONVERSION_RATES = {
 export const BADGES: Badge[] = [
   { id: 'streak_3', label: 'On Fire', icon: '🔥', description: 'Hit goal 3 days in a row', earned: false },
   { id: 'hydration', label: 'Hydro Homie', icon: '💧', description: 'Logged water intake', earned: false },
-  { id: 'early_bird', label: 'Early Bird', icon: '🌅', description: 'Steps before 8am', earned: false },
   { id: 'weekend', label: 'Weekend Warrior', icon: '🎉', description: 'Active on Saturday/Sunday', earned: false },
   { id: 'high_stepper', label: 'High Stepper', icon: '🚀', description: '15k steps in one day', earned: false },
   { id: 'daily_winner', label: 'Daily Champion', icon: '👑', description: 'Most steps in a single day', earned: false },
-];
-
-export const BONUS_ACTIVITIES = [
-  { 
-    type: 'Bonus: Lifting', 
-    label: 'Lift / Weights', 
-    steps: 1500, 
-    description: 'Building strength increases bone density & metabolism.',
-    icon: 'Dumbbell'
-  },
-  { 
-    type: 'Bonus: Detox', 
-    label: 'Digital Detox', 
-    steps: 1200, 
-    description: '< 2 hrs screen time. Disconnect to reconnect.',
-    icon: 'SmartphoneOff' 
-  },
-  { 
-    type: 'Bonus: Cold Plunge', 
-    label: 'Cold Plunge', 
-    steps: 1000, 
-    description: 'Reduces inflammation and spikes dopamine.',
-    icon: 'Snowflake' 
-  },
-  { 
-    type: 'Bonus: Sauna', 
-    label: 'Sauna Session', 
-    steps: 800, 
-    description: 'Activates heat shock proteins for recovery.',
-    icon: 'ThermometerSun' 
-  },
-  { 
-    type: 'Bonus: Stretch', 
-    label: 'Yoga / Stretch', 
-    steps: 750, 
-    description: 'Improves flexibility and reduces cortisol.',
-    icon: 'Move' 
-  },
-  { 
-    type: 'Bonus: Sleep', 
-    label: '8h Sleep', 
-    steps: 500, 
-    description: 'The ultimate performance enhancer.',
-    icon: 'Moon' 
-  },
-  { 
-    type: 'Bonus: Hydration', 
-    label: 'Hydration', 
-    steps: 300, 
-    description: 'Drinking 8 glasses improves brain function.',
-    icon: 'Droplets' 
-  },
-  { 
-    type: 'Bonus: Gratitude', 
-    label: 'Gratitude', 
-    steps: 300, 
-    description: 'Shift your mindset. Lowers stress instantly.',
-    icon: 'HeartHandshake' 
-  },
-];
-
-export const DAILY_QUESTS: DailyQuest[] = [
-    { id: 'q1', label: 'The Lunch Lap', description: 'Log activity between 12pm and 2pm', icon: '🥪', targetValue: 2000 },
-    { id: 'q2', label: 'Sunrise Stroll', description: 'Log activity before 9am', icon: '🌅', targetValue: 1000 },
-    { id: 'q3', label: 'Power Hour', description: 'Log a single walk over 3,000 steps', icon: '⚡', targetValue: 3000 },
-    { id: 'q4', label: 'Weekend Warrior', description: 'Log activity on Sat or Sun', icon: '🎉', targetValue: 5000 },
-    { id: 'q5', label: 'Midweek Motivation', description: 'Hit your goal on a Wednesday', icon: '🐫', targetValue: 7000 },
 ];
 
 // --- Helper Functions ---
@@ -185,11 +73,6 @@ export const getDetailedImpact = (totalSteps: number) => {
         { label: "Burgers", value: `${burgersBurned}`, icon: "🍔", detail: "Big Macs burned off" },
         { label: "Phone Charges", value: `${phoneCharges}`, icon: "⚡", detail: "Energy equivalent generated" }
     ];
-};
-
-export const getTodaysQuest = (): DailyQuest => {
-    const dayOfYear = Math.floor((new Date().getTime() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 1000 / 60 / 60 / 24);
-    return DAILY_QUESTS[dayOfYear % DAILY_QUESTS.length];
 };
 
 export const getMoodAura = (steps: number) => {

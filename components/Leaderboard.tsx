@@ -92,8 +92,7 @@ const Leaderboard: React.FC = () => {
           <div className="divide-y divide-gray-100">
             {teamStats.map((stat, index) => {
               const metrics = calculateMetrics(stat.totalSteps);
-              const leaderTotal = teamStats.length > 0 ? teamStats[0].totalSteps : 0;
-              const gap = leaderTotal - stat.totalSteps;
+              const gap = teamStats[0].averageSteps - stat.averageSteps;
               
               return (
                 <div key={stat.team.id} className="p-5 hover:bg-gray-50 transition-colors">
@@ -127,11 +126,11 @@ const Leaderboard: React.FC = () => {
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="font-bold text-cyan-600 text-xl">{stat.totalSteps.toLocaleString()}</div>
-                        {index > 0 ? (
+                        <div className="font-bold text-cyan-600 text-xl">{stat.averageSteps.toLocaleString()}</div>
+                        {index > 0 && gap > 0 ? (
                             <div className="text-[10px] text-red-400 font-bold">-{gap.toLocaleString()} gap</div>
                         ) : (
-                            <div className="text-[10px] text-gray-400 uppercase font-bold">Total Steps</div>
+                            <div className="text-[10px] text-gray-400 uppercase font-bold">Avg / walker / day</div>
                         )}
                       </div>
                   </div>
@@ -186,7 +185,7 @@ const Leaderboard: React.FC = () => {
                    <div key={i} className="space-y-2">
                      <div className="flex justify-between items-center">
                        <p className="text-xs font-bold text-gray-500">{day.date}</p>
-                       <p className="text-xs text-gray-500"><span className="font-bold text-gray-700">{total.toLocaleString()}</span> total steps</p>
+                       <p className="text-xs text-gray-500">avg per walker</p>
                      </div>
 
                      {/* Combined stacked bar */}
@@ -194,14 +193,14 @@ const Leaderboard: React.FC = () => {
                        <div
                          style={{ width: `${team1Pct}%`, backgroundColor: getTeamColor(1) }}
                          className="h-full flex items-center justify-center text-white text-xs font-bold transition-all duration-500 hover:opacity-90"
-                         title={`Cloud Walkers: ${(team1?.totalSteps || 0).toLocaleString()} steps`}
+                         title={`${teams[0]?.name}: ${(team1?.totalSteps || 0).toLocaleString()} steps`}
                        >
                          {team1Pct > 15 && `${(team1?.totalSteps || 0) > 1000 ? `${((team1?.totalSteps || 0)/1000).toFixed(1)}k` : (team1?.totalSteps || 0)}`}
                        </div>
                        <div
                          style={{ width: `${team2Pct}%`, backgroundColor: getTeamColor(2) }}
                          className="h-full flex items-center justify-center text-white text-xs font-bold transition-all duration-500 hover:opacity-90"
-                         title={`Mood Lifters: ${(team2?.totalSteps || 0).toLocaleString()} steps`}
+                         title={`${teams[1]?.name}: ${(team2?.totalSteps || 0).toLocaleString()} steps`}
                        >
                          {team2Pct > 15 && `${(team2?.totalSteps || 0) > 1000 ? `${((team2?.totalSteps || 0)/1000).toFixed(1)}k` : (team2?.totalSteps || 0)}`}
                        </div>
@@ -212,14 +211,14 @@ const Leaderboard: React.FC = () => {
              </div>
              <div className="mt-6 text-center text-xs text-gray-400">
                 <BarChart3 size={16} className="mx-auto mb-1" />
-                Showing total steps per team
+                Average steps per walker, last 7 days
              </div>
           </div>
         )}
 
         {activeTab === 'walkers' && (
           <div className="divide-y divide-gray-100">
-            {userStats.slice(0, 10).map((stat, index) => (
+            {userStats.map((stat, index) => (
               <div key={stat.user.id} className="p-4 flex items-center hover:bg-gray-50 transition-colors">
                  <div className={`w-8 h-8 flex items-center justify-center rounded-full font-bold mr-4 ${
                   index === 0 ? 'bg-yellow-100 text-yellow-600' : 

@@ -13,7 +13,9 @@ export interface User {
   avatar_emoji: string;
   raffle_tickets: number; // Used for weekly entry (0 or 1)
   grand_prize_entry: boolean; // Used for monthly entry
-  banked_steps: number; 
+  banked_steps: number;
+  joined_on: string;
+  slack_user_id: string | null;
 }
 
 export interface ActivityLog {
@@ -21,14 +23,14 @@ export interface ActivityLog {
   user_id: number;
   step_count: number;
   date_logged: string; // YYYY-MM-DD
-  activity_type: 'Walking' | 'Running' | 'Bonus: Hydration' | 'Bonus: Meditation' | 'Bonus: Sleep' | 'Bonus: Sauna' | 'Bonus: Cold Plunge' | 'Bonus: Stretch' | 'Bonus: Detox' | 'Bonus: Lifting' | 'Bonus: Gratitude';
+  activity_type: string;
 }
 
 export interface TeamStats {
   team: Team;
   totalSteps: number;
   memberCount: number;
-  averageSteps: number;
+  averageSteps: number; // per walker per day; this is the squad score
   members: User[];
 }
 
@@ -61,12 +63,4 @@ export interface Badge {
   icon: string;
   description: string;
   earned: boolean;
-}
-
-export interface DailyQuest {
-  id: string;
-  label: string;
-  description: string;
-  icon: string;
-  targetValue?: number; // e.g. 1000 steps
 }

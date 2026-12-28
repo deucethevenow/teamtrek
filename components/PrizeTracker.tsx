@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Trophy, Users, CheckCircle2, XCircle, Award, Calendar, Sparkles, TrendingUp } from 'lucide-react';
+import { Trophy, Users, CheckCircle2, Award, Calendar, Sparkles, TrendingUp, Ticket } from 'lucide-react';
+import { WEEKS } from '../challenge.config';
+import { todayIn, weekFor, weekThreshold } from '../shared/challenge';
+import { db } from '../services/dataService';
 
 interface Prize {
   id: number;
@@ -18,14 +21,16 @@ interface PrizeEntry {
   user_id: number;
   username: string;
   avatar_emoji: string;
-  opted_in: boolean;
   qualified: boolean;
+  steps: number;
+  twists: number;
+  tickets: number;
   team_id: number;
 }
 
 const PrizeTracker: React.FC = () => {
   const [prizes, setPrizes] = useState<Prize[]>([]);
-  const [selectedWeek, setSelectedWeek] = useState<number>(1);
+  const [selectedWeek, setSelectedWeek] = useState<number>(weekFor(todayIn()).week);
   const [entries, setEntries] = useState<PrizeEntry[]>([]);
   const [globalProgress, setGlobalProgress] = useState(0);
 
@@ -51,24 +56,7 @@ const PrizeTracker: React.FC = () => {
   };
 
   const loadGlobalProgress = async () => {
-    try {
-      const res = await fetch('/api/logs');
-      const logs = await res.json();
-
-      // Filter logs to only include December 2025 challenge period (Dec 1-31, 2025)
-      const CHALLENGE_START = '2025-12-01';
-      const CHALLENGE_END = '2025-12-31';
-      const decemberLogs = logs.filter((log: any) =>
-        log.date_logged >= CHALLENGE_START && log.date_logged <= CHALLENGE_END
-      );
-
-      const totalSteps = decemberLogs.reduce((sum: number, log: any) => sum + log.step_count, 0);
-      const GLOBAL_GOAL = 2170000; // 10 users * 7000 steps * 31 days
-      const percentage = Math.min(100, (totalSteps / GLOBAL_GOAL) * 100);
-      setGlobalProgress(percentage);
-    } catch (err) {
-      console.error("Error loading global progress:", err);
-    }
+    setGlobalProgress((await db.getGlobalProgress()).percentage);
   };
 
   const loadEntries = async (week: number) => {
@@ -82,22 +70,14 @@ const PrizeTracker: React.FC = () => {
     }
   };
 
-  // Calculate current week (December 1-31, 2025 challenge)
-  const getCurrentWeek = () => {
-    const startDate = new Date('2025-12-01'); // December challenge start date
-    const today = new Date();
-    const diffTime = Math.abs(today.getTime() - startDate.getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return Math.min(Math.ceil(diffDays / 7), 4);
-  };
-
-  const currentWeek = getCurrentWeek();
+  const currentWeek = weekFor(todayIn()).week;
   const weeklyPrizes = prizes.filter(p => p.prize_type === 'weekly');
   const grandPrize = prizes.find(p => p.prize_type === 'grand');
   const selectedPrize = prizes.find(p => p.week_number === selectedWeek);
 
-  const optedInCount = entries.filter(e => e.opted_in).length;
-  const optedOutCount = entries.filter(e => !e.opted_in).length;
+  const qualifiedCount = entries.filter(e => e.qualified).length;
+  const ticketCount = entries.reduce((sum, e) => sum + e.tickets, 0);
+  const threshold = weekThreshold(WEEKS.find(w => w.week === selectedWeek)!);
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
@@ -173,7 +153,7 @@ const PrizeTracker: React.FC = () => {
                   <>
                     <div className="text-2xl mb-1">{prize.winner_emoji}</div>
                     <div className="text-sm font-bold text-gray-900 truncate">{prize.winner_name}</div>
-                    <div className="text-xs text-yellow-600 mt-1">{prize.emoji} {prize.title.split(' ').slice(0, 2).join(' ')}</div>
+                    <div className="text-xs text-yellow-600 mt-1">{prize.emoji} {prize.title}</div>
                   </>
                 ) : (
                   <>
@@ -229,16 +209,16 @@ const PrizeTracker: React.FC = () => {
             <div className="bg-green-50 rounded-lg p-4 border border-green-100">
               <div className="flex items-center gap-2 mb-2">
                 <CheckCircle2 className="text-green-600" size={16} />
-                <p className="text-xs font-bold text-gray-600 uppercase">Opted In</p>
+                <p className="text-xs font-bold text-gray-600 uppercase">Qualified</p>
               </div>
-              <p className="text-3xl font-bold text-green-600">{optedInCount}</p>
+              <p className="text-3xl font-bold text-green-600">{qualifiedCount}</p>
             </div>
             <div className="bg-gray-50 rounded-lg p-4 border border-gray-100">
               <div className="flex items-center gap-2 mb-2">
-                <XCircle className="text-gray-400" size={16} />
-                <p className="text-xs font-bold text-gray-600 uppercase">Opted Out</p>
+                <Ticket className="text-gray-400" size={16} />
+                <p className="text-xs font-bold text-gray-600 uppercase">Tickets</p>
               </div>
-              <p className="text-3xl font-bold text-gray-600">{optedOutCount}</p>
+              <p className="text-3xl font-bold text-gray-600">{ticketCount}</p>
             </div>
           </div>
 
@@ -257,18 +237,13 @@ const PrizeTracker: React.FC = () => {
             ) : (
               <div className="space-y-2 max-h-64 overflow-y-auto">
                 {entries
-                  .sort((a, b) => {
-                    // Opted in first, then alphabetical
-                    if (a.opted_in !== b.opted_in) return a.opted_in ? -1 : 1;
-                    return a.username.localeCompare(b.username);
-                  })
                   .map((entry) => (
                     <div
                       key={entry.user_id}
                       className={`flex items-center justify-between p-3 rounded-lg border ${
-                        entry.opted_in
+                        entry.qualified
                           ? 'bg-green-50 border-green-200'
-                          : 'bg-gray-50 border-gray-200 opacity-60'
+                          : 'bg-gray-50 border-gray-200'
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -278,21 +253,18 @@ const PrizeTracker: React.FC = () => {
                         <div>
                           <p className="font-semibold text-gray-900">{entry.username}</p>
                           <p className="text-xs text-gray-500">
-                            {entry.team_id === 1 ? 'Cloud Walkers' : 'Mood Lifters'}
+                            {entry.steps.toLocaleString()} / {threshold.toLocaleString()} steps{entry.twists > 0 && ` · ${entry.twists} twist${entry.twists > 1 ? 's' : ''}`}
                           </p>
                         </div>
                       </div>
                       <div>
-                        {entry.opted_in ? (
+                        {entry.qualified ? (
                           <div className="flex items-center gap-1 text-green-600 text-xs font-bold">
-                            <CheckCircle2 size={14} />
-                            Opted In
+                            <Ticket size={14} />
+                            {entry.tickets} ticket{entry.tickets > 1 ? 's' : ''}
                           </div>
                         ) : (
-                          <div className="flex items-center gap-1 text-gray-400 text-xs font-bold">
-                            <XCircle size={14} />
-                            Opted Out
-                          </div>
+                          <div className="text-gray-400 text-xs font-bold">{Math.floor((entry.steps / threshold) * 100)}%</div>
                         )}
                       </div>
                     </div>
@@ -375,11 +347,11 @@ const PrizeTracker: React.FC = () => {
               <div className="text-6xl mb-4">🔒</div>
               <h4 className="text-xl font-bold text-gray-700 mb-2">Grand Prize Locked</h4>
               <p className="text-sm text-gray-600 mb-3">
-                Team must reach 50% of company goal to unlock the grand prize!
+                We must reach 50% of the group goal to unlock the grand prize!
               </p>
               <div className="bg-gray-100 rounded-lg p-3 inline-block">
                 <p className="text-xs text-gray-500 mb-1">Current Progress</p>
-                <p className="text-2xl font-bold text-gray-700">{globalProgress.toFixed(1)}%</p>
+                <p className="text-2xl font-bold text-gray-700">{globalProgress}%</p>
                 <div className="w-48 bg-gray-300 h-2 rounded-full mt-2 overflow-hidden">
                   <div
                     style={{ width: `${globalProgress}%` }}
