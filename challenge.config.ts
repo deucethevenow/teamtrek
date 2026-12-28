@@ -67,20 +67,20 @@ export const PRIZES_APPROVED = false;
 
 export const WEEKLY_PRIZES = [
   {
-    week: 1,
-    title: 'Fresh Kicks Fund',
-    emoji: '👟',
-    description: '$120 toward new walking shoes, any brand. Start the year on a good foot. Two, actually.',
-    benefit: 'Better shoes = happier knees, hips and back',
-    tip: 'Walking shoes lose cushioning after roughly 300-500 miles. If yours have seen a few birthdays, it might be time.',
+    week: 1, // PLACEHOLDER until Deuce picks one
+    title: '$100 Wellness Gift Card',
+    emoji: '🎁',
+    description: '$100 toward anything that helps you feel good. Winner\'s choice.',
+    benefit: 'Wellness looks different for everyone',
+    tip: 'Small habits stick better than big ones. Pick one tiny thing and do it daily this week.',
   },
   {
     week: 2,
-    title: '60-Minute Massage',
+    title: 'Massage Gun',
     emoji: '💆',
-    description: 'A 60-minute massage at the spot of your choice (up to $120). Your calves have filed a formal request.',
-    benefit: 'Recovery counts as training',
-    tip: 'Rest is when your body adapts to all that walking. An easy day is part of the plan, not a break from it.',
+    description: 'A handheld massage gun (up to $100). Your calves have filed a formal request.',
+    benefit: 'Recovery counts too',
+    tip: 'Rest is when your body adapts to all that moving. An easy day is part of the plan, not a break from it.',
   },
   {
     week: 3,
@@ -92,18 +92,18 @@ export const WEEKLY_PRIZES = [
   },
   {
     week: 4,
-    title: 'Happy Feet Recovery Kit',
-    emoji: '🦶',
-    description: 'Heated foot massager plus really good socks (up to $100). You have earned the right to sit down.',
-    benefit: 'For the feet that got you through January',
-    tip: 'A few minutes of calf and foot stretching after a long walk can help you feel fresher the next day.',
+    title: 'Fresh Kicks Fund',
+    emoji: '👟',
+    description: '$120 toward new walking shoes, any brand. For the feet that got you through January.',
+    benefit: 'Comfy shoes make you want to go outside',
+    tip: 'Walking shoes lose cushioning after roughly 300-500 miles. If yours have seen a few birthdays, it might be time.',
   },
 ];
 
 export const GRAND_PRIZE = {
-  title: 'Under-Desk Walking Pad OR $250 Wellness Credit',
+  title: '$300 Treat Yourself',
   emoji: '🏆',
-  description: 'Winner picks: (A) an under-desk walking pad so every meeting is a walking meeting, or (B) a $250 wellness credit for anything that keeps you moving: gym, classes, gear, massages.',
+  description: '$300 to spend on whatever makes you feel good. Spa day? Fancy dinner? A very serious robe? No wrong answers.',
 };
 
 /**
