@@ -26,7 +26,7 @@ The Jan 1, 9 AM MT kickoff post then goes out by itself. Running the script agai
 
 ## Common jobs
 
-**Approve the prizes:** in `challenge.config.ts` set `PRIZES_APPROVED = true` (edit the prizes first if you like), then redeploy. Until then everything says "Mystery Prize".
+**Change a prize:** edit `WEEKLY_PRIZES` or `GRAND_PRIZE` in `challenge.config.ts`, then redeploy. To hide them all as "Mystery Prize", set `PRIZES_APPROVED = false`.
 
 **Add someone:** they type `/logsteps join`. To pick their squad or emoji, add them to `ROSTER` and redeploy.
 

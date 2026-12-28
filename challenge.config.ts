@@ -59,20 +59,17 @@ export const ROSTER = [
 /** Emojis handed out to people who join from Slack */
 export const JOINER_EMOJIS = ['🦊', '🐢', '🦄', '🐝', '🦖', '🐙', '🦩', '🐧', '🦥', '🐿️'];
 
-/**
- * PRIZES ARE A PROPOSAL. While this is false, the app and Slack say
- * "Mystery Prize" everywhere. Flip to true once the prizes are approved.
- */
-export const PRIZES_APPROVED = false;
+/** Set to false to show "Mystery Prize" everywhere instead of the real prizes. */
+export const PRIZES_APPROVED: boolean = true;
 
 export const WEEKLY_PRIZES = [
   {
-    week: 1, // PLACEHOLDER until Deuce picks one
-    title: '$100 Wellness Gift Card',
-    emoji: '🎁',
-    description: '$100 toward anything that helps you feel good. Winner\'s choice.',
-    benefit: 'Wellness looks different for everyone',
-    tip: 'Small habits stick better than big ones. Pick one tiny thing and do it daily this week.',
+    week: 1,
+    title: 'Better Sleep Kit',
+    emoji: '😴',
+    description: 'A Coop adjustable pillow and a NodPod weighted sleep mask. Two really good things you will use every single night.',
+    benefit: 'Good days start the night before',
+    tip: 'Going to bed and waking up at about the same time every day, weekends included, is one of the simplest ways to sleep better.',
   },
   {
     week: 2,
@@ -92,11 +89,11 @@ export const WEEKLY_PRIZES = [
   },
   {
     week: 4,
-    title: 'Fresh Kicks Fund',
-    emoji: '👟',
-    description: '$120 toward new walking shoes, any brand. For the feet that got you through January.',
-    benefit: 'Comfy shoes make you want to go outside',
-    tip: 'Walking shoes lose cushioning after roughly 300-500 miles. If yours have seen a few birthdays, it might be time.',
+    title: 'Digital Detox Kit',
+    emoji: '📵',
+    description: 'A Brick (the little gadget that locks distracting apps until you tap it again) plus a $60 bookstore gift card for whatever you do with all that free time.',
+    benefit: 'Less scrolling, more living',
+    tip: 'Try one walk this week with your phone on silent. Under 2 hours of screen time today? Log it with `/logsteps detox`.',
   },
 ];
 
