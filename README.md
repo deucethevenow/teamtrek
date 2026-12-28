@@ -30,9 +30,11 @@ Week 1 runs Jan 1-10 (Jan 1 is a Friday) and needs 42,000 steps. Weeks 2-4 run M
 
 Automatic posts (Mountain Time): 9 AM recap, 5 PM push, plus posts when someone logs, qualifies, or the group hits 50% / 100%. Outside the challenge dates the bot stays silent.
 
-## Security
+## Sign-in and security
 
-The website has no passwords: anyone with the link can log steps for anyone. That's fine for a friendly team game, so keep the link inside the team. Slack commands are verified, and prize drawings and scheduled posts need a secret.
+The website uses [Clerk](https://clerk.com). You need a verified work email (`emailDomain` in the config), and you can only log, edit or delete your own steps. On first sign-in, `sam@...` is linked to the walker named Sam; people who aren't in the roster run `/logsteps join` in Slack first. These rules are enforced by our server, not by Clerk settings.
+
+Slack commands are verified with Slack's signing secret, and prize drawings and scheduled posts need an admin secret. All keys live in Google Secret Manager, never in this repo.
 
 ## Development
 
@@ -46,7 +48,7 @@ npm run dev:server
 npm run dev
 ```
 
-Needs Node 20+ and Postgres; copy `.env.example` to `.env` and export its values. Without a Slack token, posts print to the console.
+Needs Node 20+ and Postgres; copy `.env.example` to `.env` and export its values. Without a Slack token, posts print to the console. Set `DEV_USER=Deuce` to skip sign-in locally.
 
 ```bash
 TEST_DATABASE_URL=postgresql://postgres@localhost:5432/teamtrek_test npm test

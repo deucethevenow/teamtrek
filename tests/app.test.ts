@@ -4,11 +4,27 @@ import type { Server } from 'http';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../server/app';
+import { createClerkAuth } from '../server/auth';
 import { initDB } from '../server/db';
 import * as C from '../shared/challenge';
 
 const url = process.env.TEST_DATABASE_URL;
 if (url && !/test/.test(url)) throw new Error('TEST_DATABASE_URL must point at a database with "test" in its name; it gets wiped.');
+
+// Tokens are really signed and really checked by Clerk's verifier; only the email lookup is faked.
+const keys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const APP = 'https://steps.example.com';
+const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const token = (sub: string, over: object = {}, key = keys.privateKey) => {
+  const t = Math.floor(Date.now() / 1000);
+  const body = `${b64({ alg: 'RS256', typ: 'JWT', kid: 'k1', cat: 'cl_B7d4PD111AAA' })}.${b64({ sub, azp: APP, iss: 'https://x.clerk.accounts.dev', iat: t - 5, nbf: t - 5, exp: t + 60, sid: 's1', ...over })}`;
+  return `${body}.${crypto.sign('RSA-SHA256', Buffer.from(body), key).toString('base64url')}`;
+};
+const auth = createClerkAuth({
+  publishableKey: 'pk_test_' + Buffer.from('x.clerk.accounts.dev$').toString('base64'), secretKey: 'sk_test_x', appUrl: APP,
+  jwtKey: keys.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+  lookupEmail: async (id) => (id === 'unverified' ? null : id.includes('@') ? id : `${id}@recess.is`),
+});
 
 describe.skipIf(!url)('server (needs TEST_DATABASE_URL)', () => {
   let pool: Pool, server: Server, base: string;
@@ -25,8 +41,9 @@ describe.skipIf(!url)('server (needs TEST_DATABASE_URL)', () => {
     const r = await fetch(`${base}/api/slack/logsteps`, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'x-slack-request-timestamp': ts, 'x-slack-signature': sig } });
     return { status: r.status, body: await r.json() as any };
   };
-  const api = async (method: string, path: string, body?: unknown, secret?: string) => {
-    const r = await fetch(base + path, { method, body: body ? JSON.stringify(body) : undefined, headers: { 'Content-Type': 'application/json', ...(secret ? { 'x-admin-secret': secret } : {}) } });
+  let me: string | null = 'jack'; // who is signed in; null = nobody
+  const api = async (method: string, path: string, body?: unknown, secret?: string, raw?: string) => {
+    const r = await fetch(base + path, { method, body: body ? JSON.stringify(body) : undefined, headers: { 'Content-Type': 'application/json', ...(raw ?? me ? { Authorization: `Bearer ${raw ?? token(me!)}` } : {}), ...(secret ? { 'x-admin-secret': secret } : {}) } });
     return { status: r.status, body: await r.json() as any };
   };
   const cron = (job: string) => api('POST', `/api/cron/${job}`, {}, 'admin');
@@ -36,13 +53,13 @@ describe.skipIf(!url)('server (needs TEST_DATABASE_URL)', () => {
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: url });
-    const app = createApp({ pool, now, signingSecret: 'shh', adminSecret: 'admin', slack: { post: async (text, blocks) => { if (slackUp) sent.push({ text, blocks }); return slackUp; } } });
+    const app = createApp({ pool, now, auth, signingSecret: 'shh', adminSecret: 'admin', slack: { post: async (text, blocks) => { if (slackUp) sent.push({ text, blocks }); return slackUp; } } });
     await new Promise<void>((r) => { server = app.listen(0, () => r()); });
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
   beforeEach(async () => {
     await pool.query('DROP TABLE IF EXISTS bot_posts, draws, activity_logs, users, teams CASCADE');
-    await initDB(pool); sent = []; slackUp = true; at('2027-01-05');
+    await initDB(pool); sent = []; slackUp = true; me = 'jack'; at('2027-01-05');
   });
   afterAll(async () => { server.close(); await pool.end(); });
 
@@ -93,12 +110,77 @@ describe.skipIf(!url)('server (needs TEST_DATABASE_URL)', () => {
     });
   });
 
+  describe('sign-in', () => {
+    const entry = { step_count: 100, activity_type: 'Walking', date_logged: '2027-01-04' };
+    it('blocks everything on the website when signed out', async () => {
+      me = null;
+      for (const p of ['/api/teams', '/api/users', '/api/logs', '/api/prizes', '/api/prizes/1/entries', '/api/milestones/50-percent', '/api/me']) expect((await api('GET', p)).status, p).toBe(401);
+      for (const [m, p] of [['POST', '/api/logs'], ['PATCH', '/api/logs/1'], ['DELETE', '/api/logs/1']]) expect((await api(m, p, entry)).status).toBe(401);
+      expect((await api('GET', '/api/config')).body.publishableKey).toMatch(/^pk_test_/);
+      expect(JSON.stringify((await api('GET', '/api/config')).body)).not.toContain('sk_test');
+    });
+    it('rejects forged, expired, wrong-site and garbage tokens', async () => {
+      const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey, old = Math.floor(Date.now() / 1000) - 3600;
+      for (const t of [token('jack', {}, other), token('jack', { exp: old }), token('jack', { azp: 'https://evil.example' }), 'garbage']) {
+        expect((await api('GET', '/api/me', undefined, undefined, t)).status).toBe(401);
+      }
+      expect((await api('GET', '/api/me')).status).toBe(200);
+    });
+    it('only lets verified @recess.is emails in', async () => {
+      for (const who of ['jack@gmail.com', 'jack@notrecess.is', 'jack@recess.is.evil.com', 'unverified']) { me = who; expect((await api('GET', '/api/me')).status, who).toBe(403); expect((await api('GET', '/api/logs')).status).toBe(403); }
+    });
+    it('links each roster email to the right walker and remembers it', async () => {
+      for (const name of ['Jack', 'Deuce', 'Ali', 'Courtney', 'Anderson']) {
+        me = name.toLowerCase();
+        for (let i = 0; i < 2; i++) expect((await api('GET', '/api/me')).body.id).toBe(await idOf(name));
+      }
+      await initDB(pool); // a redeploy keeps the links
+      me = 'jack'; expect((await api('GET', '/api/me')).body.id).toBe(await idOf('Jack'));
+    });
+    it('only lets you log, edit and delete your own steps', async () => {
+      await api('POST', '/api/logs', { ...entry, user_id: await idOf('Deuce') });
+      const [row] = (await pool.query('SELECT * FROM activity_logs')).rows;
+      expect(row.user_id).toBe(await idOf('Jack'));
+      me = 'deuce';
+      expect((await api('PATCH', `/api/logs/${row.id}`, { ...entry, step_count: 1 })).status).toBe(404);
+      expect((await api('DELETE', `/api/logs/${row.id}`)).status).toBe(404);
+      expect((await pool.query('SELECT step_count FROM activity_logs')).rows).toEqual([{ step_count: 100 }]);
+    });
+    it('sends newcomers to Slack, then links them', async () => {
+      me = 'victoria';
+      expect((await api('GET', '/api/me')).body).toEqual({ id: null, email: 'victoria@recess.is', claimable: [] });
+      expect((await api('GET', '/api/logs')).status).toBe(404);
+      await slash('join', 'UVIC', { name: 'victoria.newton' });
+      expect((await api('GET', '/api/me')).body.id).toBe(await idOf('Victoria'));
+    });
+    it('lets a mismatched name claim a Slack joiner, but never a roster walker or a taken one', async () => {
+      await slash('join', 'UPAM', { name: 'pamela' });
+      me = 'pam';
+      const r = (await api('GET', '/api/me')).body;
+      expect(r.claimable.map((c: any) => c.username)).toEqual(['Pamela']);
+      expect((await api('POST', '/api/me/claim', { user_id: await idOf('Deuce') })).status).toBe(400);
+      expect((await api('POST', '/api/me/claim', { user_id: await idOf('Pamela') })).status).toBe(200);
+      me = 'someone';
+      expect((await api('POST', '/api/me/claim', { user_id: await idOf('Pamela') })).status).toBe(400);
+      await api('POST', '/api/admin/unlink', { username: 'Pamela' }, 'admin');
+      expect((await api('GET', '/api/me')).body.claimable).toHaveLength(1);
+    });
+    it('stays closed if the Clerk keys are missing, while Slack still works', async () => {
+      const app = createApp({ pool, now, slack: { post: async () => true }, signingSecret: 'shh' });
+      const s2: Server = await new Promise((r) => { const x = app.listen(0, () => r(x)); });
+      const u = `http://127.0.0.1:${(s2.address() as AddressInfo).port}`;
+      expect((await fetch(`${u}/api/logs`)).status).toBe(503);
+      expect((await fetch(`${u}/api/slack/logsteps`, { method: 'POST' })).status).toBe(401); // reached the signature check
+      s2.close();
+    });
+  });
+
   describe('website API', () => {
     const log = (o: object) => api('POST', '/api/logs', o);
     it('validates entries', async () => {
       const user_id = await idOf('Jack'), ok = { user_id, step_count: 100, activity_type: 'Walking', date_logged: '2027-01-04' };
       expect((await log(ok)).status).toBe(200);
-      for (const bad of [{ step_count: -5 }, { step_count: 60000 }, { step_count: 1.5 }, { step_count: '100' }, { date_logged: '2027-01-06' }, { date_logged: '2026-12-31' }, { date_logged: 'x' }, { user_id: 999 }, { activity_type: '' }]) {
+      for (const bad of [{ step_count: -5 }, { step_count: 60000 }, { step_count: 1.5 }, { step_count: '100' }, { date_logged: '2027-01-06' }, { date_logged: '2026-12-31' }, { date_logged: 'x' }, { activity_type: '' }]) {
         expect((await log({ ...ok, ...bad })).status, JSON.stringify(bad)).toBe(400);
       }
     });

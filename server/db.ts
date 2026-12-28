@@ -28,6 +28,7 @@ export const initDB = async (pool: Pool) => {
       avatar_emoji TEXT NOT NULL,
       joined_on TEXT NOT NULL
     );
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS clerk_user_id TEXT UNIQUE;
     CREATE TABLE IF NOT EXISTS activity_logs (
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id),
@@ -75,7 +76,7 @@ export const initDB = async (pool: Pool) => {
 export const loadSnapshot = async (pool: Pool): Promise<Snapshot> => {
   const [teams, users, logs] = await Promise.all([
     pool.query('SELECT * FROM teams ORDER BY id'),
-    pool.query('SELECT * FROM users ORDER BY id'),
+    pool.query('SELECT id, username, slack_user_id, team_id, avatar_emoji, joined_on FROM users ORDER BY id'),
     pool.query('SELECT id, user_id, step_count, date_logged, activity_type FROM activity_logs ORDER BY id'),
   ]);
   return { teams: teams.rows, users: users.rows, logs: logs.rows };

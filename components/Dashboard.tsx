@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { User, Badge } from '../types';
-import { db } from '../services/dataService';
+import { db, request } from '../services/dataService';
 import { CHALLENGE, Twist } from '../challenge.config';
 import { addDays, daysBetween, dayNumber, minDate, prettyDate, TOTAL_DAYS, weekFor, weekThreshold } from '../shared/challenge';
 import { DAILY_GOAL, BONUS_ACTIVITIES, GRAND_PRIZE_THRESHOLD_STEPS, CONVERSION_RATES, calculateMetrics, getFunInsight, getDetailedImpact, getMoodAura } from '../constants';
@@ -102,11 +102,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
 
     // Fetch prizes
     try {
-      const prizesRes = await fetch('/api/prizes');
-      if (prizesRes.ok) {
-        const prizesData = await prizesRes.json();
-        setPrizes(prizesData);
-      }
+      setPrizes(await request('/prizes'));
     } catch (err) {
       console.error('Failed to fetch prizes:', err);
     }
@@ -122,10 +118,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
   useEffect(() => {
     const checkMilestoneCelebration = async () => {
       try {
-        const res = await fetch('/api/milestones/50-percent');
-        if (!res.ok) return;
-
-        const data = await res.json();
+        const data = await request('/milestones/50-percent');
 
         if (data.achieved && data.grandPrize) {
           // Check if user has already seen this celebration
@@ -193,7 +186,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
             }
         }
 
-        await db.logActivity(user.id, calculatedSteps, description, selectedDate);
+        await db.logActivity(calculatedSteps, description, selectedDate);
 
         // Reset Form
         setManualSteps('');
@@ -216,7 +209,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user }) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-        await db.logActivity(user.id, steps, type, selectedDate);
+        await db.logActivity(steps, type, selectedDate);
         setSelectedDate(minDate(db.today(), CHALLENGE.end)); // Reset to today
         setShowLogModal(false);
         await fetchData();

@@ -1,6 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
-import Login from './components/Login';
+import React, { useState } from 'react';
 import Dashboard from './components/Dashboard';
 import Leaderboard from './components/Leaderboard';
 import JourneyMap from './components/JourneyMap';
@@ -8,37 +7,10 @@ import MyEntries from './components/MyEntries';
 import { User } from './types';
 import { LayoutDashboard, Map, ClipboardList } from 'lucide-react';
 import { APP_NAME } from './constants';
-import { CHALLENGE } from './challenge.config';
-import { db } from './services/dataService';
 
-const SESSION_KEY = `tt_user_${CHALLENGE.start}`;
 
-const App: React.FC = () => {
-  const [user, setUser] = useState<User | null>(null);
+const App: React.FC<{ user: User; onSignOut: () => void }> = ({ user, onSignOut: handleLogout }) => {
   const [currentView, setCurrentView] = useState<'dashboard' | 'journey' | 'entries'>('dashboard');
-
-  // Simple persistence for logged-in state within session
-  // Keyed by challenge, and checked against the live roster, so a login saved
-  // during an old challenge can never log steps for the wrong person.
-  useEffect(() => {
-    localStorage.removeItem('tt_current_session_user');
-    const id = Number(localStorage.getItem(SESSION_KEY));
-    if (id) db.getAllUsers().then((users) => setUser(users.find((u) => u.id === id) ?? null));
-  }, []);
-
-  const handleLogin = (loggedInUser: User) => {
-    setUser(loggedInUser);
-    localStorage.setItem(SESSION_KEY, String(loggedInUser.id));
-  };
-
-  const handleLogout = () => {
-    setUser(null);
-    localStorage.removeItem(SESSION_KEY);
-  };
-
-  if (!user) {
-    return <Login onLogin={handleLogin} />;
-  }
 
   return (
     <div className="bg-gray-50 min-h-screen pb-24 md:pb-0 md:flex">

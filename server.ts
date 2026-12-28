@@ -1,5 +1,6 @@
 import path from 'path';
 import { createApp } from './server/app';
+import { createClerkAuth } from './server/auth';
 import { createPool, initDB } from './server/db';
 import { createSlackClient } from './server/slack';
 
@@ -16,6 +17,12 @@ const start = async () => {
     now: fake ? () => fake : undefined,
     signingSecret: process.env.SLACK_SIGNING_SECRET,
     adminSecret: process.env.ADMIN_SECRET,
+    auth: createClerkAuth({
+      publishableKey: process.env.CLERK_PUBLISHABLE_KEY?.trim(),
+      secretKey: process.env.CLERK_SECRET_KEY?.trim(),
+      appUrl: process.env.APP_URL,
+    }),
+    devUser: production ? undefined : process.env.DEV_USER,
     staticDir: path.resolve('dist'),
   });
   const port = Number(process.env.PORT || 3000);

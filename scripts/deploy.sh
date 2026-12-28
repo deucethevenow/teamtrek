@@ -51,7 +51,24 @@ if ! has_secret SLACK_CHANNEL_ID || [[ "$(g secrets versions access latest --sec
 has_secret TEAMTREK_ADMIN_SECRET || openssl rand -hex 32 | tr -d '\n' | put_secret TEAMTREK_ADMIN_SECRET
 ADMIN=$(g secrets versions access latest --secret=TEAMTREK_ADMIN_SECRET)
 
-for S in TEAMTREK_DATABASE_URL SLACK_BOT_TOKEN TEAMTREK_SIGNING_SECRET SLACK_CHANNEL_ID TEAMTREK_ADMIN_SECRET; do
+say "Clerk keys (website sign-in)"
+# Asked for once. Run with RESET_CLERK=1 to replace them later.
+if [[ -n "${RESET_CLERK:-}" ]] || ! has_secret CLERK_PUBLISHABLE_KEY || ! has_secret CLERK_SECRET_KEY; then
+  echo "From https://dashboard.clerk.com > your app > API keys"
+  read -r -p "Publishable key (starts with pk_): " PK
+  read -r -s -p "Secret key (starts with sk_, stays hidden as you paste): " SK; echo
+  printf '%s' "$PK" | put_secret CLERK_PUBLISHABLE_KEY
+  printf '%s' "$SK" | put_secret CLERK_SECRET_KEY
+fi
+PK=$(g secrets versions access latest --secret=CLERK_PUBLISHABLE_KEY | tr -d '[:space:]'); SK=$(g secrets versions access latest --secret=CLERK_SECRET_KEY | tr -d '[:space:]')
+RETRY="Run the script again with RESET_CLERK=1 in front of it to re-enter them."
+[[ "$PK" =~ ^pk_(test|live)_ ]] || fail "The Clerk publishable key should start with pk_test_ or pk_live_. $RETRY"
+[[ "$SK" =~ ^sk_(test|live)_ ]] || fail "The Clerk secret key should start with sk_test_ or sk_live_. $RETRY"
+[[ "${PK:3:4}" == "${SK:3:4}" ]] || fail "One Clerk key is 'test' and the other is 'live'. They have to match. $RETRY"
+curl -fsS -o /dev/null -H "Authorization: Bearer $SK" https://api.clerk.com/v1/jwks || fail "Clerk didn't accept the secret key. $RETRY"
+echo "Clerk accepted the keys."
+
+for S in TEAMTREK_DATABASE_URL SLACK_BOT_TOKEN TEAMTREK_SIGNING_SECRET SLACK_CHANNEL_ID TEAMTREK_ADMIN_SECRET CLERK_PUBLISHABLE_KEY CLERK_SECRET_KEY; do
   g secrets add-iam-policy-binding "$S" --member="serviceAccount:$RUN_SA" --role=roles/secretmanager.secretAccessor >/dev/null
 done
 g projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$RUN_SA" --role=roles/cloudsql.client --condition=None >/dev/null
@@ -61,7 +78,7 @@ say "Building and deploying (3-5 minutes)"
 g run deploy "$SERVICE" --source=. --region="$REGION" --allow-unauthenticated \
   --min-instances=1 --max-instances=2 --add-cloudsql-instances="$CONNECTION" \
   --set-env-vars="NODE_ENV=production,APP_URL=$URL" \
-  --set-secrets="DATABASE_URL=TEAMTREK_DATABASE_URL:latest,SLACK_BOT_TOKEN=SLACK_BOT_TOKEN:latest,SLACK_SIGNING_SECRET=TEAMTREK_SIGNING_SECRET:latest,SLACK_CHANNEL_ID=SLACK_CHANNEL_ID:latest,ADMIN_SECRET=TEAMTREK_ADMIN_SECRET:latest"
+  --set-secrets="DATABASE_URL=TEAMTREK_DATABASE_URL:latest,SLACK_BOT_TOKEN=SLACK_BOT_TOKEN:latest,SLACK_SIGNING_SECRET=TEAMTREK_SIGNING_SECRET:latest,SLACK_CHANNEL_ID=SLACK_CHANNEL_ID:latest,ADMIN_SECRET=TEAMTREK_ADMIN_SECRET:latest,CLERK_PUBLISHABLE_KEY=CLERK_PUBLISHABLE_KEY:latest,CLERK_SECRET_KEY=CLERK_SECRET_KEY:latest"
 
 say "Scheduling the daily posts (Mountain Time)"
 job() { # name, cron, path
@@ -100,4 +117,4 @@ fi
 say "Done! Your app: $URL"
 echo "Last step, in Slack (https://api.slack.com/apps > Recess Team Trek > Slash Commands):"
 echo "  /logsteps should have this Request URL:  $URL/api/slack/logsteps"
-echo "Then type  /logsteps help  in Slack to check it."
+echo "Then type  /logsteps help  in Slack, and open the app and sign in with your work email."

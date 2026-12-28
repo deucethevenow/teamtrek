@@ -10,8 +10,13 @@ import * as C from '../shared/challenge';
  */
 type Data = { teams: Team[]; users: User[]; logs: ActivityLog[] };
 
-const request = async (path: string, init?: RequestInit) => {
-  const res = await fetch(`/api${path}`, init && { ...init, headers: { 'Content-Type': 'application/json' } });
+/** Set by AuthGate. Clerk refreshes these every minute, so ask for one per request. */
+let getToken: () => Promise<string | null> = async () => null;
+export const setTokenSource = (fn: typeof getToken) => { getToken = fn; };
+
+export const request = async (path: string, init: RequestInit = {}) => {
+  const token = await getToken();
+  const res = await fetch(`/api${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
   const body = await res.json().catch(() => null);
   if (!res.ok || body === null) throw new Error(body?.error ?? 'Could not reach the server. Please try again.');
   return body;
@@ -46,8 +51,8 @@ class DataService {
   async getAllUsers() { return (await this.load()).users; }
 
   // ---------- actions (throw with a readable message on failure) ----------
-  async logActivity(userId: number, steps: number, type: string, date = this.today()) {
-    await request('/logs', { method: 'POST', body: JSON.stringify({ user_id: userId, step_count: steps, activity_type: type, date_logged: date }) });
+  async logActivity(steps: number, type: string, date = this.today()) {
+    await request('/logs', { method: 'POST', body: JSON.stringify({ step_count: steps, activity_type: type, date_logged: date }) });
     this.changed();
   }
   async updateLog(id: number, steps: number, type: string, date: string) {

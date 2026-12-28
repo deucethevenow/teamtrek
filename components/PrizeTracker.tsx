@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Trophy, Users, CheckCircle2, Award, Calendar, Sparkles, TrendingUp, Ticket } from 'lucide-react';
 import { WEEKS } from '../challenge.config';
 import { todayIn, weekFor, weekThreshold } from '../shared/challenge';
-import { db } from '../services/dataService';
+import { db, request } from '../services/dataService';
 
 interface Prize {
   id: number;
@@ -47,9 +47,7 @@ const PrizeTracker: React.FC = () => {
 
   const loadPrizes = async () => {
     try {
-      const res = await fetch('/api/prizes');
-      const data = await res.json();
-      setPrizes(data);
+      setPrizes(await request('/prizes'));
     } catch (err) {
       console.error("Error loading prizes:", err);
     }
@@ -61,9 +59,7 @@ const PrizeTracker: React.FC = () => {
 
   const loadEntries = async (week: number) => {
     try {
-      const res = await fetch(`/api/prizes/${week}/entries`);
-      const data = await res.json();
-      setEntries(data);
+      setEntries(await request(`/prizes/${week}/entries`));
     } catch (err) {
       console.error("Error loading entries:", err);
       setEntries([]);

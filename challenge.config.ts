@@ -22,6 +22,8 @@ export const CHALLENGE = {
   grandPrizePct: 0.7,
   /** Highest number accepted in one entry (last year's best day was 31,470) */
   maxStepsPerEntry: 50000,
+  /** Only verified emails at this domain can use the website */
+  emailDomain: 'recess.is',
 };
 
 /**
@@ -46,9 +48,11 @@ export const SQUADS = [
 /**
  * Starting roster. Others can add themselves in Slack with `/logsteps join`
  * (they land on the smaller squad), so you only edit this to change a name,
- * emoji or squad. In Slack: profile > ... > "Copy member ID".
+ * emoji or squad. Website sign-in matches the part of the email before the @ to
+ * `username` (sam@... is Sam). If those differ, add `login: 'their.email.name'`.
+ * In Slack: profile > ... > "Copy member ID".
  */
-export const ROSTER = [
+export const ROSTER: { username: string; slack_user_id: string; team_id: number; avatar_emoji: string; login?: string }[] = [
   { username: 'Jack', slack_user_id: 'U06FBCJUU', team_id: 1, avatar_emoji: '🧗‍♂️' },
   { username: 'Deuce', slack_user_id: 'U06FDAS93', team_id: 1, avatar_emoji: '🧢' },
   { username: 'Ali', slack_user_id: 'U0APEDK5BC2', team_id: 1, avatar_emoji: '🚀' },

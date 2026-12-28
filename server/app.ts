@@ -2,9 +2,10 @@ import crypto from 'crypto';
 import path from 'path';
 import express, { NextFunction, Request, Response } from 'express';
 import type { Pool } from 'pg';
-import { BONUS_ACTIVITIES, CHALLENGE, JOINER_EMOJIS, WEEKS } from '../challenge.config';
+import { BONUS_ACTIVITIES, CHALLENGE, JOINER_EMOJIS, ROSTER, WEEKS } from '../challenge.config';
 import * as C from '../shared/challenge';
 import type { UserRow } from '../shared/challenge';
+import type { Auth } from './auth';
 import { loadSnapshot } from './db';
 import { afterLog, Deps, draw, Job, JOBS, runJob } from './jobs';
 import * as P from './posts';
@@ -16,9 +17,13 @@ export interface AppOptions {
   now?: () => Date;
   signingSecret?: string;
   adminSecret?: string;
+  auth?: Auth;
+  /** Local development only: act as this walker without signing in */
+  devUser?: string;
   staticDir?: string;
 }
 type Raw = Request & { rawBody?: string };
+type Walker = Request & { walker: UserRow };
 class BadInput extends Error {}
 
 const n = (x: number) => x.toLocaleString('en-US');
@@ -50,8 +55,11 @@ export const createApp = (o: AppOptions) => {
   app.get('/api/health', async (_req, res) => {
     let database = false;
     try { if (o.pool) { await o.pool.query('SELECT 1'); database = true; } } catch { /* reported below */ }
-    res.status(database ? 200 : 503).json({ database, slackCommands: !!o.signingSecret, admin: !!o.adminSecret, today: today() });
+    res.status(database ? 200 : 503).json({ database, slackCommands: !!o.signingSecret, admin: !!o.adminSecret, signIn: !!o.auth, today: today() });
   });
+
+  /** The publishable key is meant to be public; the secret key never leaves the server. */
+  app.get('/api/config', (_req, res) => { res.json({ publishableKey: o.auth?.publishableKey ?? null, dev: !!o.devUser }); });
 
   app.use('/api', (_req, res, next) => { o.pool ? next() : res.status(503).json({ error: 'Database not connected' }); });
   const pool = o.pool as Pool;
@@ -84,11 +92,6 @@ export const createApp = (o: AppOptions) => {
       afterLog(deps, user, e).catch((err) => console.error('afterLog failed:', err)),
       new Promise((r) => setTimeout(r, 1800)),
     ]);
-  };
-  const oneUser = async (id: unknown): Promise<UserRow> => {
-    const u = Number.isInteger(id) ? (await pool.query('SELECT * FROM users WHERE id=$1', [id])).rows[0] : null;
-    if (!u) throw new BadInput('Walker not found.');
-    return u;
   };
 
   // ---------- Slack slash command ----------
@@ -153,7 +156,110 @@ export const createApp = (o: AppOptions) => {
     }
   });
 
-  // ---------- website API ----------
+  // ---------- scheduler + admin (need the secret) ----------
+  const admin = (req: Request, res: Response, next: NextFunction) => {
+    const a = crypto.createHash('sha256').update(req.get('x-admin-secret') ?? '').digest();
+    const b = crypto.createHash('sha256').update(o.adminSecret ?? '').digest();
+    if (!o.adminSecret || !crypto.timingSafeEqual(a, b)) return void res.status(401).json({ error: 'Admin secret required' });
+    next();
+  };
+  const jobOf = (v: unknown): Job => { if (!JOBS.includes(v as Job)) throw new BadInput(`Job must be one of: ${JOBS.join(', ')}`); return v as Job; };
+  app.post('/api/cron/:job', admin, async (req, res) => {
+    const r = await runJob(deps, jobOf(req.params.job));
+    console.log('job', JSON.stringify(r));
+    res.status(r.status === 'failed' ? 502 : 200).json(r); // 502 makes Cloud Scheduler retry
+  });
+  app.get('/api/admin/preview/:job', admin, async (req, res) => {
+    const date = req.query.date;
+    if (date !== undefined && !C.isRealDate(date)) throw new BadInput('date must be YYYY-MM-DD');
+    res.json(await runJob(deps, jobOf(req.params.job), { preview: true, date: date as string | undefined }));
+  });
+  app.post('/api/admin/test-slack', admin, async (_req, res) => {
+    const ok = await o.slack.post('Step challenge bot check', [{ type: 'section', text: { type: 'mrkdwn', text: '👟 _Tap tap_... is this thing on? The step challenge bot is warmed up.' } }]);
+    res.status(ok ? 200 : 502).json({ ok });
+  });
+  /** If someone linked themselves to the wrong profile: POST {"username":"Victoria"} */
+  app.post('/api/admin/unlink', admin, async (req, res) => {
+    const r = await pool.query('UPDATE users SET clerk_user_id=NULL WHERE username=$1', [String(req.body?.username ?? '')]);
+    res.json({ unlinked: r.rowCount });
+  });
+  /** For when a winner passes on a prize, like Courtney did last year. */
+  app.post('/api/admin/redraw/:week', admin, async (req, res) => {
+    const week = Number(req.params.week);
+    const row = (await pool.query('SELECT * FROM draws WHERE week=$1', [week])).rows[0];
+    if (!row?.winner_user_id || !WEEKS.some((w) => w.week === week)) throw new BadInput('That week has no winner to replace.');
+    const s = await loadSnapshot(pool);
+    await pool.query('UPDATE draws SET winner_user_id=NULL WHERE week=$1', [week]);
+    const winner = await draw(pool, s, week, today(), [row.winner_user_id]);
+    if (!winner) {
+      await pool.query('UPDATE draws SET winner_user_id=$2 WHERE week=$1', [week, row.winner_user_id]);
+      throw new BadInput('Nobody else qualified, so the original winner stands.');
+    }
+    const d = (await pool.query('SELECT * FROM draws WHERE week=$1', [week])).rows[0];
+    const total = d.tickets.reduce((a: number, t: any) => a + t.tickets, 0);
+    const m = P.winnerPost({ week, user: winner, people: d.tickets.length, totalTickets: total, tickets: d.tickets.find((t: any) => t.user_id === winner.id).tickets });
+    if (await o.slack.post(m.text, m.blocks)) await pool.query('UPDATE draws SET announced=TRUE WHERE week=$1', [week]);
+    res.json({ week, winner: winner.username });
+  });
+
+  // ---------- sign-in ----------
+  const bearer = (req: Request) => /^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1];
+  const loginName = (u: UserRow) => (ROSTER.find((r) => r.slack_user_id === u.slack_user_id)?.login ?? u.username).toLowerCase();
+  const inRoster = (u: UserRow) => ROSTER.some((r) => r.slack_user_id === u.slack_user_id);
+  const link = async (walkerId: number, clerkId: string): Promise<UserRow | undefined> =>
+    (await pool.query('UPDATE users SET clerk_user_id=$2 WHERE id=$1 AND clerk_user_id IS NULL RETURNING *', [walkerId, clerkId])).rows[0];
+  type Session = { walker?: UserRow; clerkId?: string; email?: string; status: number; error?: string };
+
+  /** Works out which walker is calling. The first visit links their Clerk account to their walker. */
+  const session = async (req: Request): Promise<Session> => {
+    if (o.devUser) {
+      const walker = (await pool.query('SELECT * FROM users WHERE username=$1', [o.devUser])).rows[0];
+      return walker ? { walker, status: 200 } : { status: 500, error: `DEV_USER "${o.devUser}" is not a walker` };
+    }
+    if (!o.auth) return { status: 503, error: 'Sign-in is not set up yet.' };
+    const who = await o.auth.identify(bearer(req));
+    if (!who) return { status: 401, error: 'Please sign in.' };
+    const known = (await pool.query('SELECT * FROM users WHERE clerk_user_id=$1', [who.clerkId])).rows[0];
+    if (known) return { walker: known, clerkId: who.clerkId, status: 200 };
+    const email = (await who.email())?.toLowerCase();
+    if (!email?.endsWith(`@${CHALLENGE.emailDomain}`)) {
+      return { status: 403, error: `Please sign in with your @${CHALLENGE.emailDomain} email.` };
+    }
+    const local = email.split('@')[0];
+    const free: UserRow[] = (await pool.query('SELECT * FROM users WHERE clerk_user_id IS NULL ORDER BY id')).rows;
+    const exact = free.filter((u) => loginName(u) === local);
+    const loose = free.filter((u) => !inRoster(u) && loginName(u) === local.split(/[._-]/)[0]);
+    const match = exact.length ? exact : loose;
+    const walker = match.length === 1 ? await link(match[0].id, who.clerkId) : undefined;
+    return walker ? { walker, clerkId: who.clerkId, status: 200 } : { clerkId: who.clerkId, email, status: 404, error: 'You are signed in, but not in the challenge yet.' };
+  };
+  const signedIn = async (req: Request, res: Response, next: NextFunction) => {
+    const me = await session(req);
+    if (!me.walker) return void res.status(me.status).json({ error: me.error });
+    (req as Walker).walker = me.walker;
+    next();
+  };
+  /** People who joined from Slack and haven't been linked. Roster names are never offered to anyone else. */
+  const claimable = async () => (await pool.query('SELECT * FROM users WHERE clerk_user_id IS NULL ORDER BY id')).rows.filter((u: UserRow) => !inRoster(u));
+
+  app.get('/api/me', async (req, res) => {
+    const me = await session(req);
+    if (me.walker) return void res.json({ id: me.walker.id });
+    if (me.status !== 404) return void res.status(me.status).json({ error: me.error });
+    res.json({ id: null, email: me.email, claimable: (await claimable()).map((u: UserRow) => ({ id: u.id, username: u.username, avatar_emoji: u.avatar_emoji })) });
+  });
+  app.post('/api/me/claim', async (req, res) => {
+    const me = await session(req);
+    if (me.walker) return void res.json({ id: me.walker.id });
+    if (me.status !== 404) return void res.status(me.status).json({ error: me.error });
+    const pick = (await claimable()).find((u: UserRow) => u.id === req.body?.user_id);
+    const walker = pick && await link(pick.id, me.clerkId!);
+    if (!walker) throw new BadInput('That profile is already taken.');
+    res.json({ id: walker.id });
+  });
+
+  // ---------- website API: everything below needs a signed-in walker ----------
+  app.use('/api', signedIn);
   app.get('/api/teams', async (_req, res) => { res.json((await loadSnapshot(pool)).teams); });
   app.get('/api/users', async (_req, res) => {
     const s = await loadSnapshot(pool);
@@ -164,20 +270,21 @@ export const createApp = (o: AppOptions) => {
   app.get('/api/logs', async (_req, res) => { res.json((await loadSnapshot(pool)).logs); });
   app.post('/api/logs', async (req, res) => {
     const b = req.body ?? {};
-    const user = await oneUser(b.user_id);
-    await addLog(user, checkEntry(b.step_count, b.activity_type, b.date_logged));
+    await addLog((req as unknown as Walker).walker, checkEntry(b.step_count, b.activity_type, b.date_logged));
     res.json({ success: true });
   });
+  // You can only change your own entries; someone else's looks like it doesn't exist.
   app.patch('/api/logs/:id', async (req, res) => {
+    const { walker } = req as unknown as Walker;
     const e = checkEntry(req.body?.step_count, req.body?.activity_type, req.body?.date_logged);
-    const r = await pool.query('UPDATE activity_logs SET step_count=$1, activity_type=$2, date_logged=$3 WHERE id=$4 RETURNING user_id', [e.steps, e.type, e.day, Number(req.params.id) || 0]);
+    const r = await pool.query('UPDATE activity_logs SET step_count=$1, activity_type=$2, date_logged=$3 WHERE id=$4 AND user_id=$5', [e.steps, e.type, e.day, Number(req.params.id) || 0, walker.id]);
     if (!r.rowCount) return void res.status(404).json({ error: 'Log entry not found' });
-    await afterLog(deps, await oneUser(r.rows[0].user_id), undefined, e.day).catch((err) => console.error('afterLog failed:', err));
+    await afterLog(deps, walker, undefined, e.day).catch((err) => console.error('afterLog failed:', err));
     res.json({ success: true });
   });
   app.delete('/api/logs/:id', async (req, res) => {
     checkOpen();
-    const r = await pool.query('DELETE FROM activity_logs WHERE id=$1', [Number(req.params.id) || 0]);
+    const r = await pool.query('DELETE FROM activity_logs WHERE id=$1 AND user_id=$2', [Number(req.params.id) || 0, (req as unknown as Walker).walker.id]);
     if (!r.rowCount) return void res.status(404).json({ error: 'Log entry not found' });
     res.json({ success: true });
   });
@@ -212,47 +319,6 @@ export const createApp = (o: AppOptions) => {
     if (!(await unlocked(s))) return void res.json({ achieved: false });
     const by = (await pool.query("SELECT u.username, u.avatar_emoji FROM bot_posts b JOIN users u ON u.id = (b.payload->>'user_id')::int WHERE b.key='milestone:50'")).rows[0] ?? null;
     res.json({ achieved: true, totalStepsAtTrigger: C.sumSteps(C.challengeLogs(s)), goal: C.groupGoal(s.users), triggeredBy: by, grandPrize: C.grandPrize() });
-  });
-
-  // ---------- scheduler + admin (need the secret) ----------
-  const admin = (req: Request, res: Response, next: NextFunction) => {
-    const a = crypto.createHash('sha256').update(req.get('x-admin-secret') ?? '').digest();
-    const b = crypto.createHash('sha256').update(o.adminSecret ?? '').digest();
-    if (!o.adminSecret || !crypto.timingSafeEqual(a, b)) return void res.status(401).json({ error: 'Admin secret required' });
-    next();
-  };
-  const jobOf = (v: unknown): Job => { if (!JOBS.includes(v as Job)) throw new BadInput(`Job must be one of: ${JOBS.join(', ')}`); return v as Job; };
-  app.post('/api/cron/:job', admin, async (req, res) => {
-    const r = await runJob(deps, jobOf(req.params.job));
-    console.log('job', JSON.stringify(r));
-    res.status(r.status === 'failed' ? 502 : 200).json(r); // 502 makes Cloud Scheduler retry
-  });
-  app.get('/api/admin/preview/:job', admin, async (req, res) => {
-    const date = req.query.date;
-    if (date !== undefined && !C.isRealDate(date)) throw new BadInput('date must be YYYY-MM-DD');
-    res.json(await runJob(deps, jobOf(req.params.job), { preview: true, date: date as string | undefined }));
-  });
-  app.post('/api/admin/test-slack', admin, async (_req, res) => {
-    const ok = await o.slack.post('Step challenge bot check', [{ type: 'section', text: { type: 'mrkdwn', text: '👟 _Tap tap_... is this thing on? The step challenge bot is warmed up.' } }]);
-    res.status(ok ? 200 : 502).json({ ok });
-  });
-  /** For when a winner passes on a prize, like Courtney did last year. */
-  app.post('/api/admin/redraw/:week', admin, async (req, res) => {
-    const week = Number(req.params.week);
-    const row = (await pool.query('SELECT * FROM draws WHERE week=$1', [week])).rows[0];
-    if (!row?.winner_user_id || !WEEKS.some((w) => w.week === week)) throw new BadInput('That week has no winner to replace.');
-    const s = await loadSnapshot(pool);
-    await pool.query('UPDATE draws SET winner_user_id=NULL WHERE week=$1', [week]);
-    const winner = await draw(pool, s, week, today(), [row.winner_user_id]);
-    if (!winner) {
-      await pool.query('UPDATE draws SET winner_user_id=$2 WHERE week=$1', [week, row.winner_user_id]);
-      throw new BadInput('Nobody else qualified, so the original winner stands.');
-    }
-    const d = (await pool.query('SELECT * FROM draws WHERE week=$1', [week])).rows[0];
-    const total = d.tickets.reduce((a: number, t: any) => a + t.tickets, 0);
-    const m = P.winnerPost({ week, user: winner, people: d.tickets.length, totalTickets: total, tickets: d.tickets.find((t: any) => t.user_id === winner.id).tickets });
-    if (await o.slack.post(m.text, m.blocks)) await pool.query('UPDATE draws SET announced=TRUE WHERE week=$1', [week]);
-    res.json({ week, winner: winner.username });
   });
 
   app.use('/api', (_req, res) => { res.status(404).json({ error: 'Not found' }); });

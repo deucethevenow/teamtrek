@@ -3,14 +3,15 @@
 ## Launch
 
 1. Get the **Signing Secret**: [api.slack.com/apps](https://api.slack.com/apps) > Recess Team Trek > Basic Information > Signing Secret > Show.
-2. Open [Google Cloud Shell](https://shell.cloud.google.com), signed in with the Google account that owns the project, and paste this. It asks for the signing secret and a few yes/no questions.
+2. Create the sign-in app: [dashboard.clerk.com](https://dashboard.clerk.com) > Create application > name it, turn on **Email** and **Google** > Create. Keep the **API keys** page open. The free development keys (`pk_test_`, `sk_test_`) are fine for this: they allow up to 100 people.
+3. Open [Google Cloud Shell](https://shell.cloud.google.com), signed in with the Google account that owns the project, and paste this. It asks for the signing secret, the two Clerk keys and a few yes/no questions.
 
 ```bash
 rm -rf ~/teamtrek && git clone -b claude/great-turing-ckydvx https://github.com/deucethevenow/teamtrek.git ~/teamtrek && bash ~/teamtrek/scripts/deploy.sh
 ```
 
-3. In the Slack app under **Slash Commands**, check that `/logsteps` uses the Request URL the script prints. If you change it, click Save and reinstall the app.
-4. In Slack, type `/logsteps help`.
+4. In the Slack app under **Slash Commands**, check that `/logsteps` uses the Request URL the script prints. If you change it, click Save and reinstall the app.
+5. In Slack, type `/logsteps help`. Then open the app and sign in with your work email.
 
 The Jan 1, 9 AM MT kickoff post then goes out by itself. Running the script again is always safe.
 
@@ -30,7 +31,7 @@ The Jan 1, 9 AM MT kickoff post then goes out by itself. Running the script agai
 
 **Add someone:** they type `/logsteps join`. To pick their squad or emoji, add them to `ROSTER` and redeploy.
 
-For the next three, run this first in Cloud Shell:
+For the commands below, run this first in Cloud Shell:
 
 ```bash
 URL=https://teamtrek-1024587728322.us-central1.run.app; ADMIN=$(gcloud secrets versions access latest --secret=TEAMTREK_ADMIN_SECRET --project=gen-lang-client-0271258032)
@@ -46,6 +47,18 @@ curl -s -H "x-admin-secret: $ADMIN" "$URL/api/admin/preview/morning?date=2027-01
 
 ```bash
 curl -X POST -H "x-admin-secret: $ADMIN" "$URL/api/cron/morning"
+```
+
+**Someone picked the wrong profile when signing in.** This lets them choose again:
+
+```bash
+curl -X POST -H "x-admin-secret: $ADMIN" -H 'Content-Type: application/json' -d '{"username":"Sam"}' "$URL/api/admin/unlink"
+```
+
+**Replace the Clerk keys:**
+
+```bash
+RESET_CLERK=1 bash ~/teamtrek/scripts/deploy.sh
 ```
 
 **A weekly winner passes on the prize.** Draw someone else (week 1 here) and announce it:
@@ -71,4 +84,5 @@ gcloud sql instances patch teamtrek-db --activation-policy=NEVER --project=gen-l
 |---|---|
 | `/logsteps` says "dispatch_failed" | Wrong Request URL, or the signing secret is wrong |
 | Bot posts nothing | `/invite @Recess Team Trek` in the channel |
-| Anything else | Open `$URL/api/health`. All three values should be `true` |
+| Anything else | Open `$URL/api/health`. `database`, `slackCommands`, `admin` and `signIn` should all be `true` |
+| "Please sign in" right after signing in | Open the app from the link the deploy script printed. Other addresses aren't accepted |
