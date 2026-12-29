@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { Pool, PoolClient } from 'pg';
 import { CHALLENGE, ROSTER, SQUADS, WEEKS } from '../challenge.config';
 import type { Snapshot } from '../shared/challenge';
 
@@ -16,6 +16,19 @@ export const createPool = (): Pool | null => {
 
 /** Creates tables, syncs squads, and loads the starting roster the first time. Safe to run on every boot; never deletes. */
 export const initDB = async (pool: Pool) => {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    await db.query('SELECT pg_advisory_xact_lock(20270101)'); // two copies starting together take turns
+    await setUp(db);
+    await db.query('COMMIT');
+  } catch (err) {
+    await db.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally { db.release(); }
+};
+
+const setUp = async (pool: PoolClient) => {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS teams (
       id INTEGER PRIMARY KEY, name TEXT NOT NULL, color_hex TEXT NOT NULL, icon TEXT NOT NULL

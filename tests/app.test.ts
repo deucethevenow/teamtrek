@@ -63,6 +63,12 @@ describe.skipIf(!url)('server (needs TEST_DATABASE_URL)', () => {
   });
   afterAll(async () => { server.close(); await pool.end(); });
 
+  it('survives several copies of the app starting at once on an empty database', async () => {
+    await pool.query('DROP TABLE bot_posts, draws, activity_logs, users, teams CASCADE');
+    await Promise.all([1, 2, 3, 4].map(() => initDB(pool)));
+    expect((await pool.query('SELECT count(*)::int n FROM users')).rows[0].n).toBe(5);
+  });
+
   describe('/logsteps', () => {
     it('logs steps, replies privately and tells the channel', async () => {
       const r = await slash('8,500');
