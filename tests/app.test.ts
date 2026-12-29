@@ -165,6 +165,15 @@ describe.skipIf(!url)('server (needs TEST_DATABASE_URL)', () => {
       await api('POST', '/api/admin/unlink', { username: 'Pamela' }, 'admin');
       expect((await api('GET', '/api/me')).body.claimable).toHaveLength(1);
     });
+    it('sends pages opened on the other Cloud Run address to the main one, without touching the API', async () => {
+      const app = createApp({ pool, now, slack: { post: async () => true }, staticDir: process.cwd(), appUrl: APP });
+      const s2: Server = await new Promise((r) => { const x = app.listen(0, () => r(x)); });
+      const u = `http://127.0.0.1:${(s2.address() as AddressInfo).port}`;
+      const page = await fetch(`${u}/`, { redirect: 'manual' });
+      expect([page.status, page.headers.get('location')]).toEqual([302, `${APP}/`]);
+      expect((await fetch(`${u}/api/health`, { redirect: 'manual' })).status).toBe(200);
+      s2.close();
+    });
     it('stays closed if the Clerk keys are missing, while Slack still works', async () => {
       const app = createApp({ pool, now, slack: { post: async () => true }, signingSecret: 'shh' });
       const s2: Server = await new Promise((r) => { const x = app.listen(0, () => r(x)); });

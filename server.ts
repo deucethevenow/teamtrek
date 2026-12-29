@@ -24,6 +24,7 @@ const start = async () => {
     }),
     devUser: production ? undefined : process.env.DEV_USER,
     staticDir: path.resolve('dist'),
+    appUrl: production ? process.env.APP_URL : undefined,
   });
   const port = Number(process.env.PORT || 3000);
   app.listen(port, '0.0.0.0', () => console.log(`TeamTrek running on port ${port}`));

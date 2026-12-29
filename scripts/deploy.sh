@@ -80,6 +80,13 @@ g run deploy "$SERVICE" --source=. --region="$REGION" --allow-unauthenticated \
   --set-env-vars="NODE_ENV=production,APP_URL=$URL" \
   --set-secrets="DATABASE_URL=TEAMTREK_DATABASE_URL:latest,SLACK_BOT_TOKEN=SLACK_BOT_TOKEN:latest,SLACK_SIGNING_SECRET=TEAMTREK_SIGNING_SECRET:latest,SLACK_CHANNEL_ID=SLACK_CHANNEL_ID:latest,ADMIN_SECRET=TEAMTREK_ADMIN_SECRET:latest,CLERK_PUBLISHABLE_KEY=CLERK_PUBLISHABLE_KEY:latest,CLERK_SECRET_KEY=CLERK_SECRET_KEY:latest"
 
+say "Telling Clerk about the app's web address"
+# Without this the browser blocks sign-in. Adds to the list; never removes addresses already there.
+clerk() { curl -fsS -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' "$@"; }
+CURRENT=$(clerk https://api.clerk.com/v1/instance) || fail "Couldn't read the Clerk settings. Run the script again."
+MERGED=$(printf '%s' "$CURRENT" | python3 -c 'import json,sys; o=json.load(sys.stdin).get("allowed_origins") or []; u=sys.argv[1]; print("" if u in o else json.dumps({"allowed_origins": o+[u]}))' "$URL") || fail "Clerk sent back something unexpected. Copy this message to Claude."
+if [[ -n "$MERGED" ]]; then clerk -X PATCH https://api.clerk.com/v1/instance -d "$MERGED" >/dev/null || fail "Clerk wouldn't save the web address. Copy this message to Claude."; echo "Added $URL"; else echo "Already set."; fi
+
 say "Scheduling the daily posts (Mountain Time)"
 job() { # name, cron, path
   local verb=create flag=--headers

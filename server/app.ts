@@ -21,6 +21,8 @@ export interface AppOptions {
   /** Local development only: act as this walker without signing in */
   devUser?: string;
   staticDir?: string;
+  /** The one address people should use. Pages opened on any other address are sent here. */
+  appUrl?: string;
 }
 type Raw = Request & { rawBody?: string };
 type Account = UserRow & { login: string | null; clerk_user_id: string | null };
@@ -375,6 +377,9 @@ export const createApp = (o: AppOptions) => {
 
   app.use('/api', (_req, res) => { res.status(404).json({ error: 'Not found' }); });
   if (o.staticDir) {
+    // Cloud Run gives every service two addresses, but Clerk sign-in is tied to one.
+    const home = o.appUrl ? new URL(o.appUrl) : null;
+    app.use((req, res, next) => { home && req.get('host') !== home.host ? res.redirect(302, home.origin + '/') : next(); });
     app.use(express.static(o.staticDir));
     app.use((_req, res) => { res.sendFile(path.join(o.staticDir!, 'index.html')); });
   }
