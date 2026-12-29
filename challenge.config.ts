@@ -46,11 +46,11 @@ export const SQUADS = [
 ];
 
 /**
- * Starting roster. Others can add themselves in Slack with `/logsteps join`
- * (they land on the smaller squad), so you only edit this to change a name,
- * emoji or squad. Website sign-in matches the part of the email before the @ to
- * `username` (sam@... is Sam). If those differ, add `login: 'their.email.name'`.
- * In Slack: profile > ... > "Copy member ID".
+ * STARTING roster, loaded once into an empty database. After launch, use the
+ * Admin tab in the app to add people or change names, emojis and squads.
+ * Others can also add themselves in Slack with `/logsteps join`.
+ * Website sign-in matches the part of the email before the @ to `username`
+ * (sam@... is Sam). If those differ, add `login: 'their.email.name'`.
  */
 export const ROSTER: { username: string; slack_user_id: string; team_id: number; avatar_emoji: string; login?: string }[] = [
   { username: 'Jack', slack_user_id: 'U06FBCJUU', team_id: 1, avatar_emoji: '🧗‍♂️' },
@@ -59,6 +59,9 @@ export const ROSTER: { username: string; slack_user_id: string; team_id: number;
   { username: 'Courtney', slack_user_id: 'U09NCCX1KMZ', team_id: 2, avatar_emoji: '🏄‍♀️' },
   { username: 'Anderson', slack_user_id: 'U023CK0NK63', team_id: 2, avatar_emoji: '🎯' },
 ];
+
+/** Slack member IDs of people who see the Admin tab */
+export const ADMINS = ['U06FDAS93'];
 
 /** Emojis handed out to people who join from Slack */
 export const JOINER_EMOJIS = ['🦊', '🐢', '🦄', '🐝', '🦖', '🐙', '🦩', '🐧', '🦥', '🐿️'];

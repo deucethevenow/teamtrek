@@ -29,7 +29,9 @@ The Jan 1, 9 AM MT kickoff post then goes out by itself. Running the script agai
 
 **Change a prize:** edit `WEEKLY_PRIZES` or `GRAND_PRIZE` in `challenge.config.ts`, then redeploy. To hide them all as "Mystery Prize", set `PRIZES_APPROVED = false`.
 
-**Add someone:** they type `/logsteps join`. To pick their squad or emoji, add them to `ROSTER` and redeploy.
+**Add someone, or change a name, emoji or squad:** use the **Admin** tab in the app. No redeploy needed. People can also add themselves with `/logsteps join`.
+
+**Make someone else an admin:** add their Slack member ID to `ADMINS` in `challenge.config.ts`, then redeploy.
 
 For the commands below, run this first in Cloud Shell:
 

@@ -4,13 +4,14 @@ import Dashboard from './components/Dashboard';
 import Leaderboard from './components/Leaderboard';
 import JourneyMap from './components/JourneyMap';
 import MyEntries from './components/MyEntries';
+import AdminPanel from './components/AdminPanel';
 import { User } from './types';
-import { LayoutDashboard, Map, ClipboardList } from 'lucide-react';
+import { LayoutDashboard, Map, ClipboardList, Settings } from 'lucide-react';
 import { APP_NAME } from './constants';
 
 
-const App: React.FC<{ user: User; onSignOut: () => void }> = ({ user, onSignOut: handleLogout }) => {
-  const [currentView, setCurrentView] = useState<'dashboard' | 'journey' | 'entries'>('dashboard');
+const App: React.FC<{ user: User; admin: boolean; onSignOut: () => void }> = ({ user, admin, onSignOut: handleLogout }) => {
+  const [currentView, setCurrentView] = useState<'dashboard' | 'journey' | 'entries' | 'admin'>('dashboard');
 
   return (
     <div className="bg-gray-50 min-h-screen pb-24 md:pb-0 md:flex">
@@ -41,6 +42,14 @@ const App: React.FC<{ user: User; onSignOut: () => void }> = ({ user, onSignOut:
           >
             <ClipboardList className="mr-3" size={20} /> My Entries
           </button>
+          {admin && (
+            <button
+              onClick={() => setCurrentView('admin')}
+              className={`w-full flex items-center px-4 py-3 rounded-xl font-medium transition-all ${currentView === 'admin' ? 'bg-cyan-50 text-cyan-600' : 'text-gray-500 hover:bg-gray-50'}`}
+            >
+              <Settings className="mr-3" size={20} /> Admin
+            </button>
+          )}
         </nav>
         <div className="p-4 border-t border-gray-100">
           <div className="flex items-center mb-4">
@@ -77,6 +86,7 @@ const App: React.FC<{ user: User; onSignOut: () => void }> = ({ user, onSignOut:
         )}
 
         {currentView === 'entries' && <MyEntries user={user} />}
+        {currentView === 'admin' && admin && <AdminPanel />}
       </main>
 
       {/* Mobile Bottom Nav (Sticky) */}
@@ -102,6 +112,15 @@ const App: React.FC<{ user: User; onSignOut: () => void }> = ({ user, onSignOut:
           <ClipboardList size={22} />
           <span className="text-[10px] font-medium mt-1">Entries</span>
         </button>
+        {admin && (
+          <button
+            onClick={() => setCurrentView('admin')}
+            className={`flex flex-col items-center p-2 rounded-lg ${currentView === 'admin' ? 'text-cyan-600' : 'text-gray-400'}`}
+          >
+            <Settings size={22} />
+            <span className="text-[10px] font-medium mt-1">Admin</span>
+          </button>
+        )}
       </div>
       <style>{`
         .pb-safe { padding-bottom: env(safe-area-inset-bottom, 20px); }

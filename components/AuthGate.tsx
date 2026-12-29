@@ -23,11 +23,12 @@ const Card: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 const Spinner = () => <Loader2 className="animate-spin text-cyan-500 mt-8" size={32} />;
 const button = 'mt-4 w-full rounded-xl py-3 font-bold transition-colors';
 
-type Me = { id: number | null; email?: string; claimable?: { id: number; username: string; avatar_emoji: string }[] };
+type Me = { id: number | null; admin?: boolean; email?: string; claimable?: { id: number; username: string; avatar_emoji: string }[] };
 
 /** Signed in: find out which walker this is, then open the app. */
 const FindWalker: React.FC<{ onSignOut: () => void }> = ({ onSignOut }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [admin, setAdmin] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState('');
 
@@ -37,12 +38,13 @@ const FindWalker: React.FC<{ onSignOut: () => void }> = ({ onSignOut }) => {
       const found = await load();
       const walker = found.id ? (await db.getAllUsers()).find((u) => u.id === found.id) : undefined;
       if (found.id && !walker) throw new Error('Could not load your profile. Please try again.');
+      setAdmin(!!found.admin);
       if (walker) setUser(walker); else setMe(found);
     } catch (err: any) { setError(err.message); }
   }, []);
   useEffect(() => { open(() => request('/me')); }, [open]);
 
-  if (user) return <App user={user} onSignOut={onSignOut} />;
+  if (user) return <App user={user} admin={admin} onSignOut={onSignOut} />;
   if (error) return (
     <Shell><Card>
       <p className="font-bold text-gray-900">{error}</p>

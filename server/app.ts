@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import path from 'path';
 import express, { NextFunction, Request, Response } from 'express';
 import type { Pool } from 'pg';
-import { BONUS_ACTIVITIES, CHALLENGE, JOINER_EMOJIS, ROSTER, WEEKS } from '../challenge.config';
+import { ADMINS, BONUS_ACTIVITIES, CHALLENGE, JOINER_EMOJIS, SQUADS, WEEKS } from '../challenge.config';
 import * as C from '../shared/challenge';
 import type { UserRow } from '../shared/challenge';
 import type { Auth } from './auth';
@@ -23,6 +23,7 @@ export interface AppOptions {
   staticDir?: string;
 }
 type Raw = Request & { rawBody?: string };
+type Account = UserRow & { login: string | null; clerk_user_id: string | null };
 type Walker = Request & { walker: UserRow };
 class BadInput extends Error {}
 
@@ -111,6 +112,12 @@ export const createApp = (o: AppOptions) => {
       if (first.toLowerCase() === 'join') {
         if (user) return say(`You're already in, ${user.username}! ${user.avatar_emoji}`);
         if (today() > CHALLENGE.end) return say('This challenge has wrapped up. Catch the next one!');
+        // An admin may have added them without a Slack ID. Same name = same person, so connect instead of duplicating.
+        const handle = String(req.body.user_name ?? '').toLowerCase();
+        const waiting = (await pool.query(
+          `UPDATE users SET slack_user_id=$1 WHERE id = (SELECT id FROM users WHERE slack_user_id IS NULL AND (login=$2 OR lower(username) IN ($2,$3)) ORDER BY id LIMIT 1) RETURNING *`,
+          [slackId, handle, handle.split(/[._\-\s]/)[0]])).rows[0];
+        if (waiting) return say(`You're in, ${waiting.username}! ${waiting.avatar_emoji} An admin already set you up. Log steps with \`/logsteps 5000\`.`);
         const s = await loadSnapshot(pool);
         const size = (id: number) => s.users.filter((u) => u.team_id === id).length;
         const team = [...s.teams].sort((a, b) => size(a.id) - size(b.id) || a.id - b.id)[0];
@@ -204,8 +211,7 @@ export const createApp = (o: AppOptions) => {
 
   // ---------- sign-in ----------
   const bearer = (req: Request) => /^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1];
-  const loginName = (u: UserRow) => (ROSTER.find((r) => r.slack_user_id === u.slack_user_id)?.login ?? u.username).toLowerCase();
-  const inRoster = (u: UserRow) => ROSTER.some((r) => r.slack_user_id === u.slack_user_id);
+  const isAdmin = (u: UserRow) => !!u.slack_user_id && ADMINS.includes(u.slack_user_id);
   const link = async (walkerId: number, clerkId: string): Promise<UserRow | undefined> =>
     (await pool.query('UPDATE users SET clerk_user_id=$2 WHERE id=$1 AND clerk_user_id IS NULL RETURNING *', [walkerId, clerkId])).rows[0];
   type Session = { walker?: UserRow; clerkId?: string; email?: string; status: number; error?: string };
@@ -226,9 +232,9 @@ export const createApp = (o: AppOptions) => {
       return { status: 403, error: `Please sign in with your @${CHALLENGE.emailDomain} email.` };
     }
     const local = email.split('@')[0];
-    const free: UserRow[] = (await pool.query('SELECT * FROM users WHERE clerk_user_id IS NULL ORDER BY id')).rows;
-    const exact = free.filter((u) => loginName(u) === local);
-    const loose = free.filter((u) => !inRoster(u) && loginName(u) === local.split(/[._-]/)[0]);
+    const free: Account[] = (await pool.query('SELECT * FROM users WHERE clerk_user_id IS NULL ORDER BY id')).rows;
+    const exact = free.filter((u) => (u.login ?? u.username.toLowerCase()) === local);
+    const loose = free.filter((u) => !u.login && u.username.toLowerCase() === local.split(/[._-]/)[0]);
     const match = exact.length ? exact : loose;
     const walker = match.length === 1 ? await link(match[0].id, who.clerkId) : undefined;
     return walker ? { walker, clerkId: who.clerkId, status: 200 } : { clerkId: who.clerkId, email, status: 404, error: 'You are signed in, but not in the challenge yet.' };
@@ -239,12 +245,12 @@ export const createApp = (o: AppOptions) => {
     (req as Walker).walker = me.walker;
     next();
   };
-  /** People who joined from Slack and haven't been linked. Roster names are never offered to anyone else. */
-  const claimable = async () => (await pool.query('SELECT * FROM users WHERE clerk_user_id IS NULL ORDER BY id')).rows.filter((u: UserRow) => !inRoster(u));
+  /** Walkers with no known email who haven't signed in. Anyone with a known email is never offered to somebody else. */
+  const claimable = async (): Promise<UserRow[]> => (await pool.query('SELECT * FROM users WHERE clerk_user_id IS NULL AND login IS NULL ORDER BY id')).rows;
 
   app.get('/api/me', async (req, res) => {
     const me = await session(req);
-    if (me.walker) return void res.json({ id: me.walker.id });
+    if (me.walker) return void res.json({ id: me.walker.id, admin: isAdmin(me.walker) });
     if (me.status !== 404) return void res.status(me.status).json({ error: me.error });
     res.json({ id: null, email: me.email, claimable: (await claimable()).map((u: UserRow) => ({ id: u.id, username: u.username, avatar_emoji: u.avatar_emoji })) });
   });
@@ -319,6 +325,52 @@ export const createApp = (o: AppOptions) => {
     if (!(await unlocked(s))) return void res.json({ achieved: false });
     const by = (await pool.query("SELECT u.username, u.avatar_emoji FROM bot_posts b JOIN users u ON u.id = (b.payload->>'user_id')::int WHERE b.key='milestone:50'")).rows[0] ?? null;
     res.json({ achieved: true, totalStepsAtTrigger: C.sumSteps(C.challengeLogs(s)), goal: C.groupGoal(s.users), triggeredBy: by, grandPrize: C.grandPrize() });
+  });
+
+  // ---------- Admin tab (people listed in ADMINS) ----------
+  app.use('/api/manage', (req, res, next) => { isAdmin((req as unknown as Walker).walker) ? next() : res.status(403).json({ error: 'Admins only.' }); });
+  const readWalker = async (b: any, id: number | null) => {
+    const text = (v: unknown) => String(v ?? '').trim();
+    const username = text(b?.username), avatar_emoji = text(b?.avatar_emoji), slack = text(b?.slack_user_id).toUpperCase() || null;
+    if (!username || username.length > 30) throw new BadInput('Name must be 1 to 30 characters.');
+    if (!avatar_emoji || avatar_emoji.length > 16) throw new BadInput('Pick one emoji.');
+    if (!SQUADS.some((t) => t.id === b?.team_id)) throw new BadInput('Pick a squad.');
+    if (slack && !/^[UW][A-Z0-9]{6,}$/.test(slack)) throw new BadInput('That Slack ID looks off. It starts with U, like U06ABC1234.');
+    const [login, domain, extra] = text(b?.email).toLowerCase().split('@');
+    if (extra !== undefined || (login && domain !== CHALLENGE.emailDomain)) throw new BadInput(`Email must be a full @${CHALLENGE.emailDomain} address.`);
+    const clash = (await pool.query(
+      `SELECT username FROM users WHERE id IS DISTINCT FROM $1 AND (lower(username)=lower($2) OR slack_user_id=$3 OR login=$4) LIMIT 1`,
+      [id, username, slack, login || null])).rows[0];
+    if (clash) throw new BadInput(`${clash.username} already uses that name, email or Slack ID.`);
+    return [username, avatar_emoji, b.team_id, slack, login || null];
+  };
+  app.get('/api/manage/walkers', async (_req, res) => {
+    const s = await loadSnapshot(pool);
+    const rows: Account[] = (await pool.query('SELECT * FROM users ORDER BY team_id, id')).rows;
+    res.json(rows.map((u) => ({ id: u.id, username: u.username, avatar_emoji: u.avatar_emoji, team_id: u.team_id, slack_user_id: u.slack_user_id,
+      email: u.login ? `${u.login}@${CHALLENGE.emailDomain}` : null, signed_in: !!u.clerk_user_id, steps: C.stepsFor(s, u.id), entries: s.logs.filter((l) => l.user_id === u.id).length })));
+  });
+  app.post('/api/manage/walkers', async (req, res) => {
+    const v = await readWalker(req.body, null);
+    const r = await pool.query('INSERT INTO users (username, avatar_emoji, team_id, slack_user_id, login, joined_on) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [...v, C.maxDate(today(), CHALLENGE.start)]);
+    res.json({ id: r.rows[0].id });
+  });
+  app.patch('/api/manage/walkers/:id', async (req, res) => {
+    const id = Number(req.params.id) || 0, { walker } = req as unknown as Walker;
+    const v = await readWalker(req.body, id);
+    if (id === walker.id && v[3] !== walker.slack_user_id) throw new BadInput("You can't change your own Slack ID. It's what makes you an admin.");
+    const r = await pool.query('UPDATE users SET username=$1, avatar_emoji=$2, team_id=$3, slack_user_id=$4, login=$5 WHERE id=$6', [...v, id]);
+    if (!r.rowCount) return void res.status(404).json({ error: 'Walker not found' });
+    res.json({ success: true });
+  });
+  app.delete('/api/manage/walkers/:id', async (req, res) => {
+    const id = Number(req.params.id) || 0;
+    if (id === (req as unknown as Walker).walker.id) throw new BadInput("You can't remove yourself.");
+    // Never throw away steps: only someone who hasn't logged anything can be removed.
+    const r = await pool.query(
+      `DELETE FROM users u WHERE id=$1 AND NOT EXISTS (SELECT 1 FROM activity_logs WHERE user_id=u.id) AND NOT EXISTS (SELECT 1 FROM draws WHERE winner_user_id=u.id)`, [id]);
+    if (!r.rowCount) throw new BadInput('Only people with no logged steps can be removed.');
+    res.json({ success: true });
   });
 
   app.use('/api', (_req, res) => { res.status(404).json({ error: 'Not found' }); });

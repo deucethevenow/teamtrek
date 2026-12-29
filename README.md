@@ -4,7 +4,8 @@ A team step challenge with a website, a Slack bot and prize drawings.
 **This season: January 1-31, 2027.**
 
 - **Launching or running it?** Read [docs/RUNBOOK.md](docs/RUNBOOK.md).
-- **Changing people, dates, prizes or twists?** Edit [`challenge.config.ts`](challenge.config.ts), then redeploy. Nothing else needs to change.
+- **Adding people or changing squads?** Use the Admin tab in the app.
+- **Changing dates, prizes or twists?** Edit [`challenge.config.ts`](challenge.config.ts), then redeploy. Nothing else needs to change.
 
 ## How the game works
 
@@ -32,7 +33,7 @@ Automatic posts (Mountain Time): 9 AM recap, 5 PM push, plus posts when someone 
 
 ## Sign-in and security
 
-The website uses [Clerk](https://clerk.com). You need a verified work email (`emailDomain` in the config), and you can only log, edit or delete your own steps. On first sign-in, `sam@...` is linked to the walker named Sam; people who aren't in the roster run `/logsteps join` in Slack first. These rules are enforced by our server, not by Clerk settings.
+The website uses [Clerk](https://clerk.com). You need a verified work email (`emailDomain` in the config), and you can only log, edit or delete your own steps. On first sign-in, `sam@...` is linked to the walker named Sam; people who aren't on the list run `/logsteps join` in Slack first. These rules are enforced by our server, not by Clerk settings.
 
 Slack commands are verified with Slack's signing secret, and prize drawings and scheduled posts need an admin secret. All keys live in Google Secret Manager, never in this repo.
 

@@ -14,7 +14,7 @@ export const createPool = (): Pool | null => {
   });
 };
 
-/** Creates tables and syncs squads + roster from challenge.config.ts. Safe to run on every boot; never deletes. */
+/** Creates tables, syncs squads, and loads the starting roster the first time. Safe to run on every boot; never deletes. */
 export const initDB = async (pool: Pool) => {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS teams (
@@ -29,6 +29,8 @@ export const initDB = async (pool: Pool) => {
       joined_on TEXT NOT NULL
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS clerk_user_id TEXT UNIQUE;
+    -- email name used to match a first sign-in; NULL = joined from Slack, not matched yet
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS login TEXT;
     CREATE TABLE IF NOT EXISTS activity_logs (
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id),
@@ -61,12 +63,15 @@ export const initDB = async (pool: Pool) => {
       [t.id, t.name, t.color_hex, t.icon],
     );
   }
-  for (const u of ROSTER) {
-    await pool.query(
-      `INSERT INTO users (username, slack_user_id, team_id, avatar_emoji, joined_on) VALUES ($1,$2,$3,$4,$5)
-       ON CONFLICT (slack_user_id) DO UPDATE SET username=$1, team_id=$3, avatar_emoji=$4`,
-      [u.username, u.slack_user_id, u.team_id, u.avatar_emoji, CHALLENGE.start],
-    );
+  // Only into an empty table: otherwise every restart would undo changes made in the Admin tab.
+  if (!(await pool.query('SELECT 1 FROM users LIMIT 1')).rowCount) {
+    for (const u of ROSTER) {
+      await pool.query(
+        `INSERT INTO users (username, slack_user_id, team_id, avatar_emoji, joined_on, login) VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (slack_user_id) DO NOTHING`,
+        [u.username, u.slack_user_id, u.team_id, u.avatar_emoji, CHALLENGE.start, (u.login ?? u.username).toLowerCase()],
+      );
+    }
   }
   for (const week of [0, ...WEEKS.map((w) => w.week)]) {
     await pool.query('INSERT INTO draws (week) VALUES ($1) ON CONFLICT DO NOTHING', [week]);

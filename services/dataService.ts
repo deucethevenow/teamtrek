@@ -43,7 +43,7 @@ class DataService {
       return this.last;
     })());
   }
-  private changed() { this.pending = null; }
+  changed() { this.pending = null; }
 
   getIsOnline() { return this.online; }
   today() { return C.todayIn(); }

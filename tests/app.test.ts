@@ -175,6 +175,51 @@ describe.skipIf(!url)('server (needs TEST_DATABASE_URL)', () => {
     });
   });
 
+  describe('admin tab', () => {
+    const add = (o: object = {}) => api('POST', '/api/manage/walkers', { username: 'Sam', avatar_emoji: '🦊', team_id: 2, email: '', slack_user_id: '', ...o });
+    const row = async (name: string) => (await pool.query('SELECT * FROM users WHERE username=$1', [name])).rows[0];
+    it('is only for admins', async () => {
+      for (const who of ['jack', null]) {
+        me = who;
+        for (const [m, p] of [['GET', ''], ['POST', ''], ['PATCH', '/1'], ['DELETE', '/1']]) expect((await api(m, `/api/manage/walkers${p}`, m === 'GET' ? undefined : {})).status).toBe(who ? 403 : 401);
+      }
+      expect((await api('GET', '/api/me')).status).toBe(401);
+      me = 'jack'; expect((await api('GET', '/api/me')).body.admin).toBe(false);
+      me = 'deuce'; expect((await api('GET', '/api/me')).body.admin).toBe(true);
+    });
+    it('adds someone who can then sign in by email and join from Slack without a duplicate', async () => {
+      me = 'deuce';
+      expect((await add({ email: 'Samantha@recess.is' })).status).toBe(200);
+      me = 'samantha';
+      expect((await api('GET', '/api/me')).body.id).toBe((await row('Sam')).id);
+      expect((await slash('join', 'USAMSLACK', { name: 'samantha' })).body.text).toContain("You're in, Sam");
+      expect((await slash('5000', 'USAMSLACK')).body.text).toContain('Logged');
+      expect((await pool.query('SELECT count(*)::int n FROM users')).rows[0].n).toBe(6);
+    });
+    it('checks what you type', async () => {
+      me = 'deuce';
+      for (const bad of [{ username: '' }, { username: 'jack' }, { team_id: 9 }, { avatar_emoji: '' }, { email: 'sam@gmail.com' }, { email: 'sam' }, { slack_user_id: '@sam' }, { slack_user_id: 'U06FBCJUU' }, { email: 'jack@recess.is' }]) {
+        expect((await add(bad)).status, JSON.stringify(bad)).toBe(400);
+      }
+    });
+    it('moves people between squads, and restarts do not undo it', async () => {
+      me = 'deuce';
+      const j = await row('Jack');
+      await put('Jack', '2027-01-02', 9000);
+      expect((await api('PATCH', `/api/manage/walkers/${j.id}`, { username: 'Jackie', avatar_emoji: '🐢', team_id: 2, email: 'jack@recess.is', slack_user_id: j.slack_user_id })).status).toBe(200);
+      await initDB(pool);
+      expect(await row('Jackie')).toMatchObject({ id: j.id, team_id: 2, avatar_emoji: '🐢' });
+      expect(await row('Jack')).toBeUndefined();
+    });
+    it('removes only people with no steps, and never yourself', async () => {
+      me = 'deuce';
+      await put('Jack', '2027-01-02', 9000);
+      const del = async (n: string) => (await api('DELETE', `/api/manage/walkers/${await idOf(n)}`)).status;
+      expect(await del('Jack')).toBe(400); expect(await del('Deuce')).toBe(400); expect(await del('Ali')).toBe(200);
+      await initDB(pool); expect(await row('Ali')).toBeUndefined();
+    });
+  });
+
   describe('website API', () => {
     const log = (o: object) => api('POST', '/api/logs', o);
     it('validates entries', async () => {
