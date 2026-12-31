@@ -55,19 +55,35 @@ ADMIN=$(g secrets versions access latest --secret=TEAMTREK_ADMIN_SECRET)
 
 say "Clerk keys (website sign-in)"
 # Asked for once. Run with RESET_CLERK=1 to replace them later.
-if [[ -n "${RESET_CLERK:-}" ]] || ! has_secret CLERK_PUBLISHABLE_KEY || ! has_secret CLERK_SECRET_KEY; then
-  echo "From https://dashboard.clerk.com > your app > API keys"
-  read -r -p "Publishable key (starts with pk_): " PK
-  read -r -s -p "Secret key (starts with sk_, stays hidden as you paste): " SK; echo
-  printf '%s' "$PK" | put_secret CLERK_PUBLISHABLE_KEY
-  printf '%s' "$SK" | put_secret CLERK_SECRET_KEY
-fi
-PK=$(g secrets versions access latest --secret=CLERK_PUBLISHABLE_KEY | tr -d '[:space:]'); SK=$(g secrets versions access latest --secret=CLERK_SECRET_KEY | tr -d '[:space:]')
-RETRY="Run the script again with RESET_CLERK=1 in front of it to re-enter them."
-[[ "$PK" =~ ^pk_(test|live)_ ]] || fail "The Clerk publishable key should start with pk_test_ or pk_live_. $RETRY"
-[[ "$SK" =~ ^sk_(test|live)_ ]] || fail "The Clerk secret key should start with sk_test_ or sk_live_. $RETRY"
-[[ "${PK:3:4}" == "${SK:3:4}" ]] || fail "One Clerk key is 'test' and the other is 'live'. They have to match. $RETRY"
-curl -fsS -o /dev/null -H "Authorization: Bearer $SK" https://api.clerk.com/v1/jwks || fail "Clerk didn't accept the secret key. $RETRY"
+check_clerk() { # prints what's wrong, or nothing if the keys work
+  [[ "$PK" =~ ^pk_(test|live)_[A-Za-z0-9+/=_-]+$ ]] || { echo "The publishable key should start with pk_test_ and have no dots or spaces in it."; return; }
+  [[ "$SK" == sk_* ]] || { echo "The secret key should start with sk_test_. What you pasted starts with \"${SK:0:3}\"."; return; }
+  [[ "$SK" =~ ^sk_(test|live)_[A-Za-z0-9]+$ ]] || { echo "The secret key has characters that don't belong. If it was showing as dots, use Clerk's copy button instead of selecting it."; return; }
+  [[ "${PK:3:4}" == "${SK:3:4}" ]] || { echo "One key is 'test' and the other is 'live'. Both should be test keys, from Development."; return; }
+  local code; code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SK" https://api.clerk.com/v1/jwks || true)
+  case "$code" in
+    200) ;;
+    401|403) echo "Clerk doesn't recognize that secret key (error $code; it was ${#SK} characters long). It was probably cut off or pasted twice.";;
+    *) echo "Couldn't check the key with Clerk (error $code). Try again in a minute.";;
+  esac
+}
+PK=""; SK=""
+if [[ -z "${RESET_CLERK:-}" ]] && has_secret CLERK_PUBLISHABLE_KEY && has_secret CLERK_SECRET_KEY; then
+  PK=$(g secrets versions access latest --secret=CLERK_PUBLISHABLE_KEY | tr -d '[:space:]'); SK=$(g secrets versions access latest --secret=CLERK_SECRET_KEY | tr -d '[:space:]')
+  PROBLEM=$(check_clerk); [[ -z "$PROBLEM" ]] || echo "The saved keys don't work: $PROBLEM"
+else PROBLEM="none saved"; fi
+TRIES=0
+while [[ -n "$PROBLEM" ]]; do
+  TRIES=$((TRIES + 1)); [[ $TRIES -le 4 ]] || fail "Still not working. Copy the messages above to Claude (not the keys)."
+  echo; echo "Copy both from https://dashboard.clerk.com > your app > Development > API keys"
+  read -r -p "Publishable key (starts with pk_test_): " PK || fail "No key entered."
+  read -r -s -p "Secret key (starts with sk_test_, stays hidden as you paste): " SK || fail "No key entered."; echo
+  PK=$(printf '%s' "$PK" | tr -d '[:space:]"'); SK=$(printf '%s' "$SK" | tr -d '[:space:]"')
+  [[ "$PK" == *KEY=pk_* ]] && PK="pk_${PK#*KEY=pk_}"; SK=${SK#CLERK_SECRET_KEY=}
+  PROBLEM=$(check_clerk)
+  if [[ -n "$PROBLEM" ]]; then printf '\n\033[1;31mNot quite: %s\033[0m\nTry again:\n' "$PROBLEM"
+  else printf '%s' "$PK" | put_secret CLERK_PUBLISHABLE_KEY; printf '%s' "$SK" | put_secret CLERK_SECRET_KEY; fi
+done
 echo "Clerk accepted the keys."
 
 for S in TEAMTREK_DATABASE_URL SLACK_BOT_TOKEN TEAMTREK_SIGNING_SECRET SLACK_CHANNEL_ID TEAMTREK_ADMIN_SECRET CLERK_PUBLISHABLE_KEY CLERK_SECRET_KEY; do
