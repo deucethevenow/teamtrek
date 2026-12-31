@@ -13,7 +13,7 @@ SERVICE="${SERVICE:-teamtrek}"
 INSTANCE="${INSTANCE:-teamtrek-db}"
 DB_NAME="${DB_NAME:-teamtrek_2027}"
 DB_USER="${DB_USER:-teamtrek_app}"
-CHANNEL="${CHANNEL:-C09UM5HN0M8}"   # recess-dreamteam-challenge
+CHANNEL="${CHANNEL:-C0D22JQ6M8Q}"   # recess-step-challenge
 
 say()  { printf '\n\033[1;36m== %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[1;31mSTOPPED: %s\033[0m\n' "$*" >&2; exit 1; }
@@ -130,7 +130,7 @@ say "Checking the live app"
 curl -fsS --retry 5 --retry-all-errors "$URL/api/health"; echo
 curl -fsS -H "x-admin-secret: $ADMIN" "$URL/api/admin/preview/morning?date=2027-01-01" | grep -q 'STARTS NOW' && echo "Kickoff post is ready for Jan 1 at 9 AM MT."
 if ask "Send a short test message to the Slack channel now?"; then
-  curl -fsS -X POST -H "x-admin-secret: $ADMIN" "$URL/api/admin/test-slack" || echo "Slack refused it. Check that the bot is in the channel: /invite @Recess Team Trek"; echo
+  curl -fsS -X POST -H "x-admin-secret: $ADMIN" "$URL/api/admin/test-slack" || echo "Slack refused it. Check that the bot is in the channel: /invite @Recess Step Challenge"; echo
 fi
 
 say "Old database password"
@@ -142,6 +142,6 @@ if ask "Change it to a new random one now?"; then
 fi
 
 say "Done! Your app: $URL"
-echo "Last step, in Slack (https://api.slack.com/apps > Recess Team Trek > Slash Commands):"
+echo "Last step, in Slack (https://api.slack.com/apps > Recess Step Challenge > Slash Commands):"
 echo "  /logsteps should have this Request URL:  $URL/api/slack/logsteps"
 echo "Then type  /logsteps help  in Slack, and open the app and sign in with your work email."

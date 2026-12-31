@@ -2,7 +2,7 @@
 
 ## Launch
 
-1. Get the **Signing Secret**: [api.slack.com/apps](https://api.slack.com/apps) > Recess Team Trek > Basic Information > Signing Secret > Show.
+1. Get the **Signing Secret**: [api.slack.com/apps](https://api.slack.com/apps) > Recess Step Challenge > Basic Information > Signing Secret > Show.
 2. Create the sign-in app: [dashboard.clerk.com](https://dashboard.clerk.com) > Create application > name it, turn on **Email** and **Google** > Create. Keep the **API keys** page open. The free development keys (`pk_test_`, `sk_test_`) are fine for this: they allow up to 100 people and need no DNS or custom domain (Book It is set up the same way). Make a new Clerk app; don't reuse Book It's.
 3. Open [Google Cloud Shell](https://shell.cloud.google.com), signed in with the Google account that owns the project, and paste this. It asks for the signing secret, the two Clerk keys and a few yes/no questions.
 
@@ -85,6 +85,6 @@ gcloud sql instances patch teamtrek-db --activation-policy=NEVER --project=gen-l
 | Symptom | Fix |
 |---|---|
 | `/logsteps` says "dispatch_failed" | Wrong Request URL, or the signing secret is wrong |
-| Bot posts nothing | `/invite @Recess Team Trek` in the channel |
+| Bot posts nothing | `/invite @Recess Step Challenge` in the channel |
 | Anything else | Open `$URL/api/health`. `database`, `slackCommands`, `admin` and `signIn` should all be `true` |
 | "Please sign in" right after signing in | Clerk doesn't know the app's address. Run the deploy script again; it sets that |
