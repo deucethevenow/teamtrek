@@ -98,3 +98,25 @@ describe('raffle', () => {
     expect(C.pickWinner([], 0.5)).toBeNull();
   });
 });
+
+describe('prize vault', () => {
+  const w = WEEKS[1]; // 3 walkers x 7 days x 0.6 = 12.6 -> 13
+  const fill = (n: number): [number, string, number][] => Array.from({ length: n }, (_, i) => [1 + (i % 3), C.addDays(w.start, Math.floor(i / 3)), 100]);
+  it('opens at the entry target, not before', () => {
+    expect(C.vaultFor(snap(fill(12)), w, w.start)).toMatchObject({ entries: 12, target: 13, open: false, pct: 92 });
+    expect(C.vaultFor(snap(fill(13)), w, w.start)).toMatchObject({ open: true, pct: 100 });
+  });
+  it('gives a hint at halfway', () => {
+    expect(C.vaultFor(snap(fill(6)), w, w.start).hint).toBeNull();
+    expect(C.vaultFor(snap(fill(7)), w, w.start).hint).toBeTruthy();
+  });
+  it('cannot be opened by one person spamming entries', () => {
+    expect(C.vaultFor(snap(Array.from({ length: 50 }, () => [1, w.start, 1] as [number, string, number])), w, w.start).entries).toBe(3);
+  });
+  it('ignores other weeks', () => expect(C.vaultFor(snap([[1, WEEKS[0].start, 100]]), w, w.start).entries).toBe(0));
+});
+it('levels climb at the right steps', () => {
+  expect([0, 9999, 10000, 151900, 500000].map((s) => C.levelFor(s).number)).toEqual([1, 1, 2, 7, 8]);
+  expect(C.levelFor(5000).pct).toBe(50);
+  expect(C.levelFor(500000).next).toBeNull();
+});

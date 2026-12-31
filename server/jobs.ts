@@ -29,6 +29,7 @@ export const afterLog = async (deps: Deps, user: UserRow, entry?: { steps: numbe
   if (day) {
     const w = C.weekFor(day);
     const drawn = (await deps.pool.query('SELECT 1 FROM draws WHERE week=$1 AND winner_user_id IS NOT NULL', [w.week])).rowCount;
+    if (!drawn && C.vaultFor(s, w, today).open) await postOnce(deps, `vault:${w.week}`, () => P.vaultPost(s, w, user));
     if (!drawn && C.stepsFor(s, user.id, w.start, w.end) >= C.weekThreshold(w)) {
       await postOnce(deps, `raffle:${w.week}:${user.id}`, () => P.weeklyQualifiedPost(s, user, w));
     }

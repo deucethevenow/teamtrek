@@ -76,14 +76,16 @@ const squadBlock = (s: Snapshot, day: string, dayLabel: string, today: string): 
 
 const raffleBlock = (s: Snapshot, today: string): Block[] => {
   const w = C.weekFor(today);
-  const p = C.weeklyPrize(w.week);
+  const v = C.vaultFor(s, w, today);
+  const p = v.open ? C.weeklyPrize(w.week) : C.LOCKED_PRIZE;
   const goal = C.weekThreshold(w);
   const entries = C.raffleEntries(s, w, today);
   const inIt = entries.filter((e) => e.qualified);
   const close = entries.filter((e) => !e.qualified && e.steps > 0).slice(0, 5);
   const days = C.daysBetween(today, w.end) + 1;
   const out: Block[] = [line, md(
-    `*🎁 WEEK ${w.week} PRIZE: ${p.emoji} ${p.title}*${p.benefit ? `\n_${p.benefit}_` : ''}\n` +
+    (v.open ? `*🎁 WEEK ${w.week} PRIZE: ${p.emoji} ${p.title}*${p.benefit ? `\n_${p.benefit}_` : ''}\n`
+      : `*🔐 WEEK ${w.week} PRIZE VAULT*\n\`${bar(v.pct, 15)}\` *${v.entries} of ${v.target}* entries to crack it open${v.hint ? `\n🕵️ *Hint:* _${v.hint}_` : ''}\n`) +
     `🎯 *${n(goal)}* steps by ${C.prettyDate(w.end)} to qualify  |  ⏰ *${days === 1 ? 'Last day!' : `${days} days left`}*`)];
   out.push(md(inIt.length
     ? `✅ *In the raffle:* ${list(inIt.map((e) => `${e.user.avatar_emoji} ${esc(e.user.username)} (${plural(e.tickets, 'ticket')})`))}`
@@ -108,11 +110,13 @@ export const logPost = (s: Snapshot, user: UserRow, steps: number, type: string,
   const daily = C.stepsFor(s, user.id, day, day);
   const shout = daily >= 15000 ? ' 🔥 *BEAST MODE!*' : daily >= 10000 ? ' 🎯 *10K Club!*' : daily >= C.DAILY_GOAL ? ' ✅ *Daily goal crushed!*' : '';
   const when = day === today ? 'just logged' : `logged for ${C.prettyDate(day)}`;
+  const total = C.stepsFor(s, user.id), level = C.levelFor(total);
+  const up = level.number > C.levelFor(total - steps).number ? `\n${level.emoji} *LEVEL UP!* Now a *${level.name}* (level ${level.number})` : '';
   const text = `${user.username} ${when} ${n(steps)} steps`;
   return {
     text,
     blocks: [
-      md(`${C.isBonus(type) ? '🌟' : '👟'} *${esc(user.username)}* ${team?.icon ?? ''} ${when} *${n(steps)} steps*!${shout}`),
+      md(`${C.isBonus(type) ? '🌟' : '👟'} *${esc(user.username)}* ${team?.icon ?? ''} ${when} *${n(steps)} steps*!${shout}${up}`),
       small(`📅 ${day === today ? 'Today' : 'That day'}: *${n(daily)}*  |  📊 ${CHALLENGE.monthLabel}: *${n(C.stepsFor(s, user.id))}*  |  ${esc(type)}`),
     ],
   };
@@ -129,13 +133,24 @@ export const joinPost = (s: Snapshot, user: UserRow): Message => {
 
 export const weeklyQualifiedPost = (s: Snapshot, user: UserRow, w: Week): Message => {
   const p = C.weeklyPrize(w.week), steps = C.stepsFor(s, user.id, w.start, w.end);
+  const known = C.vaultFor(s, w, '').open;
   return {
     text: `${user.username} qualified for the week ${w.week} raffle!`,
     blocks: [
       md(`🎉 *RAFFLE ALERT!* ${user.avatar_emoji} *${esc(user.username)}* just qualified for the *Week ${w.week}* drawing!\n> _${pick(ONE_LINERS)}_`),
       small(`🎯 *${n(steps)} steps* this week  |  ${funStat(steps)}`),
-      small(`${p.emoji} In the running for: *${p.title}*`),
+      small(known ? `${p.emoji} In the running for: *${p.title}*` : '🔐 In the running for: *whatever is in that vault*'),
     ],
+  };
+};
+
+export const vaultPost = (s: Snapshot, w: Week, by: UserRow): Message => {
+  const p = C.weeklyPrize(w.week), v = C.vaultFor(s, w, '');
+  return {
+    text: `The week ${w.week} vault is OPEN: ${p.title}!`,
+    blocks: [header(`🔓 THE WEEK ${w.week} VAULT IS OPEN! 🔓`),
+      md(`*Click. Click. CLUNK.* ${v.entries} entries did it, and ${at(by)} turned the final dial!\n\nInside: *${p.emoji} ${p.title}*\n_${p.description}_`),
+      small(`🎯 Reach *${n(C.weekThreshold(w))}* steps by ${C.prettyDate(w.end)} to be in the drawing. Daily Twists add tickets.`)],
   };
 };
 
@@ -193,7 +208,7 @@ export const kickoffPost = (s: Snapshot, today: string): Message => {
       line, md('*⚔️ THE SQUADS*\n' + s.teams.map((t) => `${t.icon} *${t.name}*: ${list(s.users.filter((u) => u.team_id === t.id).map(at)) || '_open spots!_'}`).join('\n')),
       small('Squads are scored on *average steps per walker per day*, so uneven squads are fair.'),
       line, md(`*📲 HOW TO LOG*\n\`/logsteps 8500\` log today's steps\n\`/logsteps 3000 Running\` log a run\n\`/logsteps stretch\` log a bonus activity\n\`/logsteps help\` see everything\nForgot a day? ${link('Use the app')} to log past dates.`),
-      line, md(`*🎁 PRIZES*\n• *Weekly raffle:* reach the weekly number (${n(C.weekThreshold(w))} for week 1, through ${C.prettyDate(w.end)}) and you're in.\n• *Grand prize:* reach ${n(C.GRAND_PRIZE_STEPS)} for the month. It stays secret until we hit 50% of our group goal.\n• *🌀 NEW, the Daily Twist:* a mini-challenge every morning. Complete it for a bonus raffle ticket.`),
+      line, md(`*🎁 PRIZES*\n• *🔐 NEW, the Prize Vault:* each week's prize is locked away. Every entry anyone logs turns the dial. Crack week 1 with *${C.vaultFor(s, w, today).target} entries*.\n• *Weekly raffle:* reach the weekly number (${n(C.weekThreshold(w))} for week 1, through ${C.prettyDate(w.end)}) and you're in.\n• *Grand prize:* reach ${n(C.GRAND_PRIZE_STEPS)} for the month. It stays secret until we hit 50% of our group goal.\n• *🌀 NEW, the Daily Twist:* a mini-challenge every morning. Complete it for a bonus raffle ticket.`),
       ...twistBlock(today), line,
       md('*👋 Not in yet?* Type `/logsteps join` and you\'ll land on the squad that needs you.')],
   };

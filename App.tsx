@@ -1,132 +1,90 @@
-
-import React, { useState } from 'react';
-import Dashboard from './components/Dashboard';
-import Leaderboard from './components/Leaderboard';
-import JourneyMap from './components/JourneyMap';
-import MyEntries from './components/MyEntries';
-import AdminPanel from './components/AdminPanel';
+import React, { useEffect, useRef, useState } from 'react';
+import { Flag, Footprints, Gift, Home as HomeIcon, Settings } from 'lucide-react';
+import { CHALLENGE } from './challenge.config';
+import * as C from './shared/challenge';
+import { useGame } from './services/dataService';
 import { User } from './types';
-import { LayoutDashboard, Map, ClipboardList, Settings } from 'lucide-react';
-import { APP_NAME } from './constants';
+import AdminPanel from './components/AdminPanel';
+import Home from './components/Home';
+import LogSheet from './components/LogSheet';
+import MyEntries from './components/MyEntries';
+import Prizes from './components/Prizes';
+import Race from './components/Race';
+import { Confetti, Dialog, Mascot } from './components/ui';
 
+type View = 'home' | 'race' | 'prizes' | 'entries' | 'admin';
+type Party = { title: string; big: string; text: string };
 
-const App: React.FC<{ user: User; admin: boolean; onSignOut: () => void }> = ({ user, admin, onSignOut: handleLogout }) => {
-  const [currentView, setCurrentView] = useState<'dashboard' | 'journey' | 'entries' | 'admin'>('dashboard');
+const App: React.FC<{ user: User; admin: boolean; onSignOut: () => void }> = ({ user, admin, onSignOut }) => {
+  const [view, setView] = useState<View>('home');
+  const [logging, setLogging] = useState(false);
+  const [party, setParty] = useState<Party | null>(null);
+  const [confetti, setConfetti] = useState(0);
+  const { game, error, refresh } = useGame();
+  const before = useRef<{ goal: boolean; level: number; vault: boolean; twist: boolean; raffle: boolean } | null>(null);
+  const me = game?.users.find((u) => u.id === user.id) ?? user;
+
+  // After each update, compare with the last one and celebrate whatever just happened.
+  useEffect(() => {
+    if (!game) return;
+    const { today, week } = game;
+    const prize = game.prizes.find((p) => p.week_number === week.week), total = C.stepsFor(game, user.id), level = C.levelFor(total);
+    const now = {
+      goal: C.stepsFor(game, user.id, today, today) >= C.DAILY_GOAL, level: level.number, vault: !!prize?.vault?.open,
+      twist: C.twistFor(today)?.kind !== 'closest' && C.twistWinners(game, today).includes(user.id),
+      raffle: C.stepsFor(game, user.id, week.start, week.end) >= C.weekThreshold(week),
+    };
+    const was = before.current;
+    before.current = now;
+    if (!was) return;
+    const news: Party | null = !was.vault && now.vault ? { title: 'The vault is open!', big: prize!.emoji, text: `${prize!.title}. ${prize!.description}` }
+      : !was.raffle && now.raffle ? { title: "You're in the raffle!", big: '🎟️', text: `Week ${week.week} qualified. Keep doing twists for extra tickets.` }
+      : now.level > was.level ? { title: 'Level up!', big: level.emoji, text: `You're now a ${level.name}.` }
+      : !was.twist && now.twist ? { title: 'Twist complete!', big: C.twistFor(today)!.icon, text: 'One bonus raffle ticket for this week.' }
+      : !was.goal && now.goal ? { title: 'Daily goal crushed!', big: '✅', text: `${C.DAILY_GOAL.toLocaleString()} steps, done. Your couch is worried.` } : null;
+    if (news) { setParty(news); setConfetti((c) => c + 1); }
+  }, [game, user.id]);
+  useEffect(() => { if (!confetti) return; const t = setTimeout(() => setConfetti(0), 4200); return () => clearTimeout(t); }, [confetti]);
+
+  const tabs: [View, string, typeof Flag][] = [['home', 'Home', HomeIcon], ['race', 'Race', Flag], ['prizes', 'Prizes', Gift], ['entries', 'My steps', Footprints], ...(admin ? [['admin', 'Admin', Settings] as [View, string, typeof Flag]] : [])];
+  const go = (v: View) => { setView(v); scrollTo(0, 0); };
 
   return (
-    <div className="bg-gray-50 min-h-screen pb-24 md:pb-0 md:flex">
-      
-      {/* Desktop Sidebar (Hidden on mobile) */}
-      <div className="hidden md:flex flex-col w-64 bg-white border-r border-gray-200 h-screen sticky top-0">
-        <div className="p-6 border-b border-gray-100">
-          <h1 className="text-3xl font-bold text-cyan-500 tracking-tight flex items-center lowercase">
-            {APP_NAME}
-          </h1>
-        </div>
-        <nav className="flex-1 p-4 space-y-2">
-          <button 
-            onClick={() => setCurrentView('dashboard')} 
-            className={`w-full flex items-center px-4 py-3 rounded-xl font-medium transition-all ${currentView === 'dashboard' ? 'bg-cyan-50 text-cyan-600' : 'text-gray-500 hover:bg-gray-50'}`}
-          >
-            <LayoutDashboard className="mr-3" size={20} /> Dashboard
-          </button>
-          <button
-            onClick={() => setCurrentView('journey')}
-            className={`w-full flex items-center px-4 py-3 rounded-xl font-medium transition-all ${currentView === 'journey' ? 'bg-cyan-50 text-cyan-600' : 'text-gray-500 hover:bg-gray-50'}`}
-          >
-            <Map className="mr-3" size={20} /> Journey
-          </button>
-          <button
-            onClick={() => setCurrentView('entries')}
-            className={`w-full flex items-center px-4 py-3 rounded-xl font-medium transition-all ${currentView === 'entries' ? 'bg-cyan-50 text-cyan-600' : 'text-gray-500 hover:bg-gray-50'}`}
-          >
-            <ClipboardList className="mr-3" size={20} /> My Entries
-          </button>
-          {admin && (
-            <button
-              onClick={() => setCurrentView('admin')}
-              className={`w-full flex items-center px-4 py-3 rounded-xl font-medium transition-all ${currentView === 'admin' ? 'bg-cyan-50 text-cyan-600' : 'text-gray-500 hover:bg-gray-50'}`}
-            >
-              <Settings className="mr-3" size={20} /> Admin
-            </button>
-          )}
+    <div className="min-h-screen pb-28 md:pb-12">
+      <header className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-4 sm:px-6">
+        <img src="/icon.png" alt="" className="h-11 w-11 rounded-xl" />
+        <p className="font-display text-2xl font-bold leading-none">{CHALLENGE.appName} <span className="block text-base font-semibold text-navy/60">Step Challenge</span></p>
+        <nav aria-label="Main" className="ml-auto hidden gap-1 md:flex">
+          {tabs.map(([v, label, Icon]) => <button key={v} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)} className={`flex min-h-[44px] items-center gap-2 rounded-2xl px-4 font-bold ${view === v ? 'bg-navy text-white' : 'hover:bg-white'}`}><Icon size={18} />{label}</button>)}
         </nav>
-        <div className="p-4 border-t border-gray-100">
-          <div className="flex items-center mb-4">
-             <div className="w-10 h-10 bg-cyan-100 rounded-full flex items-center justify-center text-lg mr-3">
-               {user.avatar_emoji}
-             </div>
-             <div>
-               <p className="text-sm font-bold text-gray-900">{user.username}</p>
-               <p className="text-xs text-gray-500">Recess Walker</p>
-             </div>
-          </div>
-          <button onClick={handleLogout} className="w-full text-sm text-gray-400 hover:text-red-500 text-left px-2">Sign Out</button>
-        </div>
-      </div>
+        <button onClick={onSignOut} className="ml-auto min-h-[44px] px-2 text-sm font-semibold text-navy/60 underline underline-offset-4 md:ml-2">Sign out</button>
+      </header>
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-3xl mx-auto md:px-8 md:py-8 p-4">
-        
-        {/* Mobile Header */}
-        <div className="md:hidden flex justify-between items-center mb-6">
-          <div className="text-2xl font-bold text-cyan-500 lowercase">
-             {APP_NAME}
-          </div>
-          <button onClick={handleLogout} className="text-xs text-gray-400">Log Out</button>
-        </div>
-
-        {currentView === 'dashboard' && <Dashboard user={user} />}
-
-        {currentView === 'journey' && (
-          <div className="space-y-6">
-            <JourneyMap />
-            <Leaderboard />
-          </div>
+      <main className="mx-auto max-w-6xl px-4 sm:px-6">
+        {error && <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-track-pale p-4 font-semibold text-track-deep"><span>{error}</span><button onClick={refresh} className="btn bg-track text-white">Retry</button></div>}
+        {!game ? !error && <div className="grid place-items-center py-24"><Mascot className="h-32" /><p className="mt-4 font-semibold text-navy/60">Lacing up...</p></div> : (
+          <>
+            {view === 'home' && <Home user={me} game={game} onLog={() => setLogging(true)} go={go} />}
+            {view === 'race' && <Race user={me} game={game} />}
+            {view === 'prizes' && <Prizes user={me} game={game} />}
+            {view === 'entries' && <MyEntries user={me} game={game} onChanged={refresh} />}
+            {view === 'admin' && admin && <AdminPanel onChanged={refresh} />}
+          </>
         )}
-
-        {currentView === 'entries' && <MyEntries user={user} />}
-        {currentView === 'admin' && admin && <AdminPanel />}
       </main>
 
-      {/* Mobile Bottom Nav (Sticky) */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 flex justify-around items-center p-2 z-50 pb-safe">
-        <button
-          onClick={() => setCurrentView('dashboard')}
-          className={`flex flex-col items-center p-2 rounded-lg ${currentView === 'dashboard' ? 'text-cyan-600' : 'text-gray-400'}`}
-        >
-          <LayoutDashboard size={22} />
-          <span className="text-[10px] font-medium mt-1">Home</span>
-        </button>
-        <button
-          onClick={() => setCurrentView('journey')}
-          className={`flex flex-col items-center p-2 rounded-lg ${currentView === 'journey' ? 'text-cyan-600' : 'text-gray-400'}`}
-        >
-          <Map size={22} />
-          <span className="text-[10px] font-medium mt-1">Journey</span>
-        </button>
-        <button
-          onClick={() => setCurrentView('entries')}
-          className={`flex flex-col items-center p-2 rounded-lg ${currentView === 'entries' ? 'text-cyan-600' : 'text-gray-400'}`}
-        >
-          <ClipboardList size={22} />
-          <span className="text-[10px] font-medium mt-1">Entries</span>
-        </button>
-        {admin && (
-          <button
-            onClick={() => setCurrentView('admin')}
-            className={`flex flex-col items-center p-2 rounded-lg ${currentView === 'admin' ? 'text-cyan-600' : 'text-gray-400'}`}
-          >
-            <Settings size={22} />
-            <span className="text-[10px] font-medium mt-1">Admin</span>
-          </button>
-        )}
-      </div>
-      <style>{`
-        .pb-safe { padding-bottom: env(safe-area-inset-bottom, 20px); }
-      `}</style>
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex border-t-2 border-[#dbe8ef] bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+        {tabs.map(([v, label, Icon]) => <button key={v} aria-current={view === v ? 'page' : undefined} onClick={() => go(v)} className={`flex min-h-[60px] flex-1 flex-col items-center justify-center gap-1 text-[13px] font-bold ${view === v ? 'text-track-deep' : 'text-navy/60'}`}><Icon size={22} />{label}</button>)}
+      </nav>
+
+      {logging && game && <LogSheet today={game.today} onClose={() => setLogging(false)} onSaved={() => { setLogging(false); setConfetti((c) => c + 1); refresh(); }} />}
+      {party && (
+        <Dialog title={party.title} onClose={() => setParty(null)}>
+          <div className="text-center"><div className="py-4 text-8xl">{party.big}</div><p className="text-lg font-medium">{party.text}</p><button onClick={() => setParty(null)} className="btn mt-6 w-full bg-track !py-3.5 text-lg text-white">Keep moving</button></div>
+        </Dialog>
+      )}
+      {confetti > 0 && <Confetti key={confetti} />}
     </div>
   );
 };
-
 export default App;

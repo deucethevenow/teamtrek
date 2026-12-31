@@ -66,12 +66,38 @@ export const ADMINS = ['U06FDAS93'];
 /** Emojis handed out to people who join from Slack */
 export const JOINER_EMOJIS = ['🦊', '🐢', '🦄', '🐝', '🦖', '🐙', '🦩', '🐧', '🦥', '🐿️'];
 
+/**
+ * THE PRIZE VAULT. Each week's prize starts hidden. Every entry anybody logs for
+ * that week turns the dial, and at the target the vault opens and Slack shows
+ * the prize to everyone. Target = walkers x days in the week x this number.
+ * (Last year averaged 1.3 entries per walker per day, so 0.6 is reachable by midweek.)
+ * If a vault never opens, the prize is still drawn and revealed with the winner.
+ */
+export const VAULT = {
+  entriesPerWalkerDay: 0.6,
+  /** So nobody can open it alone by logging 1 step at a time */
+  maxEntriesPerWalkerPerDay: 3,
+};
+
+/** Levels everyone climbs with their own steps. The last-but-one is the grand prize line. */
+export const LEVELS = [
+  { steps: 0, name: 'Couch Commander', emoji: '🛋️' },
+  { steps: 10000, name: 'Hallway Hiker', emoji: '🚪' },
+  { steps: 25000, name: 'Sidewalk Star', emoji: '⭐' },
+  { steps: 50000, name: 'Trail Blazer', emoji: '🔥' },
+  { steps: 90000, name: 'Pavement Pounder', emoji: '👊' },
+  { steps: 125000, name: 'Step Machine', emoji: '⚙️' },
+  { steps: 151900, name: 'Grand Prize Contender', emoji: '🏆' },
+  { steps: 217000, name: 'Walking Legend', emoji: '👑' },
+];
+
 /** Set to false to show "Mystery Prize" everywhere instead of the real prizes. */
 export const PRIZES_APPROVED: boolean = true;
 
 export const WEEKLY_PRIZES = [
   {
     week: 1,
+    hint: 'Something you will use every single night.',
     title: 'Better Sleep Kit',
     emoji: '😴',
     description: 'A Coop adjustable pillow and a NodPod weighted sleep mask. Two really good things you will use every single night.',
@@ -80,6 +106,7 @@ export const WEEKLY_PRIZES = [
   },
   {
     week: 2,
+    hint: 'It buzzes. Your calves will write it a thank-you note.',
     title: 'Massage Gun',
     emoji: '💆',
     description: 'A handheld massage gun (up to $100). Your calves have filed a formal request.',
@@ -88,6 +115,7 @@ export const WEEKLY_PRIZES = [
   },
   {
     week: 3,
+    hint: 'Wearing it makes you look slightly tactical.',
     title: 'Weighted Walking Vest',
     emoji: '🦺',
     description: 'An adjustable weighted vest (up to $80) to turn a normal walk into a workout. Looking tactical at the grocery store is a free bonus.',
@@ -96,6 +124,7 @@ export const WEEKLY_PRIZES = [
   },
   {
     week: 4,
+    hint: 'It helps you put something down.',
     title: 'Digital Detox Kit',
     emoji: '📵',
     description: 'A Brick (the little gadget that locks distracting apps until you tap it again) plus a $60 bookstore gift card for whatever you do with all that free time.',

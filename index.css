@@ -1,3 +1,25 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  body { @apply bg-[#f3f8fb] font-sans text-navy antialiased; }
+  h1, h2, h3, .num { @apply font-display font-bold leading-none; }
+  .num { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 3px solid #ffc72c; outline-offset: 2px; }
+}
+@layer components {
+  .card { @apply rounded-3xl bg-white p-5 shadow-[0_2px_0_#dbe8ef]; }
+  .btn { @apply min-h-[44px] rounded-2xl px-5 font-bold transition active:translate-y-0.5 disabled:opacity-40; }
+  .field { @apply w-full rounded-xl border-2 border-[#dbe8ef] bg-white px-3 py-2.5 text-base text-navy outline-none focus:border-sky; }
+}
+@keyframes fall { from { transform: translateY(-10vh) rotate(0); opacity: 1 } to { transform: translateY(105vh) rotate(720deg); opacity: .6 } }
+@keyframes trot { 0%, 100% { transform: translateY(0) rotate(-2deg) } 50% { transform: translateY(-7px) rotate(3deg) } }
+@keyframes pop { from { transform: scale(.8); opacity: 0 } 60% { transform: scale(1.04) } to { transform: scale(1); opacity: 1 } }
+.confetti { animation: fall linear forwards; }
+.trot { animation: trot .9s ease-in-out infinite; transform-origin: 50% 90%; }
+/* --p is today's progress, 0 to 1 */
+.runner { left: calc(var(--p) * 58% + 2%); }
+@media (min-width: 1024px) { .runner { left: calc(38% + var(--p) * 36%); } }
+.pop { animation: pop .35s ease-out; }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none } .trot, .pop { animation: none } * { transition: none !important } }

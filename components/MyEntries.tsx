@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { User, ActivityLog } from '../types';
-import { db } from '../services/dataService';
-import { BONUS_ACTIVITIES } from '../constants';
-import { CHALLENGE } from '../challenge.config';
-import { minDate, todayIn } from '../shared/challenge';
+import { deleteLog, Game, updateLog } from '../services/dataService';
+import { BONUS_ACTIVITIES, CHALLENGE } from '../challenge.config';
+import { addDays, minDate, todayIn } from '../shared/challenge';
 import {
   Pencil,
   Trash2,
@@ -19,6 +18,8 @@ import {
 
 interface MyEntriesProps {
   user: User;
+  game: Game;
+  onChanged: () => Promise<void>;
 }
 
 const ACTIVITY_TYPES = [
@@ -27,9 +28,8 @@ const ACTIVITY_TYPES = [
   ...BONUS_ACTIVITIES.map(b => b.type)
 ];
 
-const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
-  const [entries, setEntries] = useState<ActivityLog[]>([]);
-  const [loading, setLoading] = useState(true);
+const MyEntries: React.FC<MyEntriesProps> = ({ user, game, onChanged }) => {
+  const entries: ActivityLog[] = game.logs.filter((l) => l.user_id === user.id).sort((a, b) => b.date_logged.localeCompare(a.date_logged) || b.id - a.id);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
 
@@ -40,24 +40,7 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Grouping
-  const [expandedDates, setExpandedDates] = useState<Set<string>>(new Set());
-
-  const fetchEntries = async () => {
-    setLoading(true);
-    const logs = await db.getUserLogs(user.id);
-    setEntries(logs);
-    setLoading(false);
-
-    // Auto-expand today and yesterday (using Mountain Time)
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
-    const yesterdayDate = new Date(Date.now() - 86400000);
-    const yesterday = yesterdayDate.toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
-    setExpandedDates(new Set([today, yesterday]));
-  };
-
-  useEffect(() => {
-    fetchEntries();
-  }, [user.id]);
+  const [expandedDates, setExpandedDates] = useState<Set<string>>(() => new Set([todayIn(), addDays(todayIn(), -1)]));
 
   const startEdit = (entry: ActivityLog) => {
     setEditingId(entry.id);
@@ -79,8 +62,8 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
     setIsSubmitting(true);
 
     try {
-      await db.updateLog(entryId, parseInt(editSteps), editActivityType, editDate);
-      await fetchEntries();
+      await updateLog(entryId, parseInt(editSteps), editActivityType, editDate);
+      await onChanged();
       cancelEdit();
     } catch (err: any) {
       alert(err.message);
@@ -93,8 +76,8 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
     setIsSubmitting(true);
 
     try {
-      await db.deleteLog(entryId);
-      await fetchEntries();
+      await deleteLog(entryId);
+      await onChanged();
       setDeleteConfirmId(null);
     } catch (err: any) {
       alert(err.message);
@@ -161,39 +144,31 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
 
   const totalSteps = entries.reduce((sum, e) => sum + e.step_count, 0);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-500"></div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+      <div className="bg-white card">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="text-xl font-bold text-gray-900 flex items-center">
-              <Activity className="mr-2 text-cyan-500" size={24} />
+            <h2 className="text-xl font-bold text-navy flex items-center">
+              <Activity className="mr-2 text-sky-deep" size={24} />
               My Activity Log
             </h2>
-            <p className="text-sm text-gray-500 mt-1">
+            <p className="text-sm text-navy/60 mt-1">
               View and manage all your logged entries
             </p>
           </div>
           <div className="text-right">
-            <div className="text-2xl font-bold text-cyan-600">
+            <div className="text-2xl font-bold text-sky-deep">
               {totalSteps.toLocaleString()}
             </div>
-            <div className="text-xs text-gray-500 uppercase tracking-wider">
+            <div className="text-xs text-navy/60 uppercase tracking-wider">
               Total Steps
             </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-sm text-gray-500 bg-gray-50 rounded-xl p-3">
+        <div className="flex items-center justify-between text-sm text-navy/60 bg-gray-50 rounded-xl p-3">
           <span>{entries.length} entries</span>
           <span>{sortedDates.length} days logged</span>
         </div>
@@ -203,8 +178,8 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
       {entries.length === 0 ? (
         <div className="bg-white rounded-2xl p-8 shadow-sm border border-gray-100 text-center">
           <div className="text-4xl mb-3">📝</div>
-          <h3 className="text-lg font-bold text-gray-900 mb-1">No entries yet</h3>
-          <p className="text-gray-500 text-sm">
+          <h3 className="text-lg font-bold text-navy mb-1">No entries yet</h3>
+          <p className="text-navy/60 text-sm">
             Start logging your activities from the Dashboard!
           </p>
         </div>
@@ -216,28 +191,28 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
             const isExpanded = expandedDates.has(date);
 
             return (
-              <div key={date} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+              <div key={date} className="bg-white rounded-3xl shadow-[0_2px_0_#dbe8ef] overflow-hidden">
                 {/* Date Header - Clickable */}
                 <button
                   onClick={() => toggleDateExpand(date)}
                   className="w-full flex items-center justify-between p-4 hover:bg-gray-50 transition-colors"
                 >
                   <div className="flex items-center">
-                    <Calendar size={18} className="text-gray-400 mr-3" />
+                    <Calendar size={18} className="text-navy/60 mr-3" />
                     <div className="text-left">
-                      <div className="font-bold text-gray-900">{formatDate(date)}</div>
-                      <div className="text-xs text-gray-500">{dateEntries.length} {dateEntries.length === 1 ? 'entry' : 'entries'}</div>
+                      <div className="font-bold text-navy">{formatDate(date)}</div>
+                      <div className="text-xs text-navy/60">{dateEntries.length} {dateEntries.length === 1 ? 'entry' : 'entries'}</div>
                     </div>
                   </div>
                   <div className="flex items-center">
                     <div className="text-right mr-3">
-                      <div className="font-bold text-cyan-600">{dayTotal.toLocaleString()}</div>
-                      <div className="text-xs text-gray-400">steps</div>
+                      <div className="font-bold text-sky-deep">{dayTotal.toLocaleString()}</div>
+                      <div className="text-xs text-navy/60">steps</div>
                     </div>
                     {isExpanded ? (
-                      <ChevronUp size={20} className="text-gray-400" />
+                      <ChevronUp size={20} className="text-navy/60" />
                     ) : (
-                      <ChevronDown size={20} className="text-gray-400" />
+                      <ChevronDown size={20} className="text-navy/60" />
                     )}
                   </div>
                 </button>
@@ -249,17 +224,17 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
                       <div
                         key={entry.id}
                         className={`p-4 border-b border-gray-50 last:border-b-0 ${
-                          editingId === entry.id ? 'bg-cyan-50' : ''
+                          editingId === entry.id ? 'bg-sky-pale' : ''
                         }`}
                       >
                         {editingId === entry.id ? (
                           // Edit Mode
                           <div className="space-y-3">
                             <div className="flex items-center justify-between mb-2">
-                              <span className="text-sm font-bold text-cyan-700">Editing Entry</span>
+                              <span className="text-sm font-bold text-sky-deep">Editing Entry</span>
                               <button
                                 onClick={cancelEdit}
-                                className="text-gray-400 hover:text-gray-600"
+                                className="text-navy/60 hover:text-gray-600"
                               >
                                 <X size={18} />
                               </button>
@@ -267,35 +242,35 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
 
                             {/* Steps Input */}
                             <div>
-                              <label className="block text-xs font-bold text-gray-500 mb-1">Steps</label>
+                              <label className="block text-xs font-bold text-navy/60 mb-1">Steps</label>
                               <input
                                 type="number"
                                 value={editSteps}
                                 onChange={(e) => setEditSteps(e.target.value)}
-                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500 outline-none"
+                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-sky outline-none"
                               />
                             </div>
 
                             {/* Date Input */}
                             <div>
-                              <label className="block text-xs font-bold text-gray-500 mb-1">Date</label>
+                              <label className="block text-xs font-bold text-navy/60 mb-1">Date</label>
                               <input
                                 type="date"
                                 value={editDate}
                                 onChange={(e) => setEditDate(e.target.value)}
                                 min={CHALLENGE.start}
                                 max={minDate(todayIn(), CHALLENGE.end)}
-                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500 outline-none"
+                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-sky outline-none"
                               />
                             </div>
 
                             {/* Activity Type */}
                             <div>
-                              <label className="block text-xs font-bold text-gray-500 mb-1">Activity Type</label>
+                              <label className="block text-xs font-bold text-navy/60 mb-1">Activity Type</label>
                               <select
                                 value={editActivityType}
                                 onChange={(e) => setEditActivityType(e.target.value)}
-                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500 outline-none"
+                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-sky outline-none"
                               >
                                 {ACTIVITY_TYPES.map(type => (
                                   <option key={type} value={type}>{type}</option>
@@ -312,7 +287,7 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
                               <button
                                 onClick={() => handleUpdate(entry.id)}
                                 disabled={isSubmitting}
-                                className="flex-1 bg-cyan-500 text-white py-2 rounded-lg font-bold text-sm hover:bg-cyan-600 disabled:opacity-50 flex items-center justify-center"
+                                className="flex-1 bg-sky-deep text-white py-2 rounded-lg font-bold text-sm hover:bg-navy disabled:opacity-50 flex items-center justify-center"
                               >
                                 <Check size={16} className="mr-1" />
                                 {isSubmitting ? 'Saving...' : 'Save Changes'}
@@ -361,10 +336,10 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
                                 {getActivityIcon(entry.activity_type)}
                               </div>
                               <div>
-                                <div className="font-bold text-gray-900">
+                                <div className="font-bold text-navy">
                                   {entry.step_count.toLocaleString()} steps
                                 </div>
-                                <div className="text-xs text-gray-500">
+                                <div className="text-xs text-navy/60">
                                   {entry.activity_type}
                                 </div>
                               </div>
@@ -373,7 +348,7 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
                             <div className="flex items-center gap-2">
                               <button
                                 onClick={() => startEdit(entry)}
-                                className="p-2 text-gray-400 hover:text-cyan-600 hover:bg-cyan-50 rounded-lg transition-colors"
+                                className="p-2 text-navy/60 hover:text-sky-deep hover:bg-sky-pale rounded-lg transition-colors"
                                 title="Edit entry"
                               >
                                 <Pencil size={16} />
@@ -383,7 +358,7 @@ const MyEntries: React.FC<MyEntriesProps> = ({ user }) => {
                                   setDeleteConfirmId(entry.id);
                                   setEditingId(null);
                                 }}
-                                className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                className="p-2 text-navy/60 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
                                 title="Delete entry"
                               >
                                 <Trash2 size={16} />

@@ -152,10 +152,13 @@ export const createApp = (o: AppOptions) => {
       const twist = t.kind === 'closest'
         ? (got ? `${t.icon} You're closest to ${n(t.steps!)} right now! Settled at midnight.` : `${t.icon} Today's twist: ${t.description}`)
         : got ? (beforeTwist ? `${t.icon} Twist: done ✅` : `${t.icon} *Twist complete: ${t.label}!* +1 raffle ticket 🎟️`) : `${t.icon} Today's twist: ${t.description}`;
+      const v = C.vaultFor(s, w, day), lv = C.levelFor(C.stepsFor(s, user.id));
       return say([
         `✅ Logged *${n(entry.steps)}* steps (${entry.type})`,
         `📅 Today: *${n(C.stepsFor(s, user.id, day, day))}*  |  📊 ${CHALLENGE.monthLabel}: *${n(C.stepsFor(s, user.id))}*`,
         need > 0 ? `🎁 ${n(need)} more by ${C.prettyDate(w.end)} to get in the week ${w.week} raffle` : `🎁 You're in the week ${w.week} raffle!`,
+        v.open ? `🔓 The week ${w.week} vault is open: *${C.weeklyPrize(w.week).title}*` : `🔐 Vault: ${v.entries} of ${v.target} entries. Yours just turned the dial.`,
+        lv.next ? `${lv.emoji} Level ${lv.number}, ${lv.name}. ${n(lv.next.steps - C.stepsFor(s, user.id))} steps to ${lv.next.name}` : `${lv.emoji} Level ${lv.number}, ${lv.name}. Top of the mountain!`,
         twist,
       ].join('\n'));
     } catch (err) {
@@ -296,23 +299,22 @@ export const createApp = (o: AppOptions) => {
     if (!r.rowCount) return void res.status(404).json({ error: 'Log entry not found' });
     res.json({ success: true });
   });
-  app.get('/api/users/:id/daily-wins', async (req, res) => {
-    const id = Number(req.params.id);
-    res.json({ userId: id, dailyWins: C.crownCount(await loadSnapshot(pool), id, today()) });
-  });
   const unlocked = async (s: C.Snapshot) =>
     C.sumSteps(C.challengeLogs(s)) >= C.groupGoal(s.users) / 2 || !!(await pool.query("SELECT 1 FROM bot_posts WHERE key='milestone:50'")).rowCount;
   app.get('/api/prizes', async (_req, res) => {
     const s = await loadSnapshot(pool);
     const open = await unlocked(s) || today() > CHALLENGE.end;
     const rows = (await pool.query('SELECT * FROM draws ORDER BY week')).rows;
+    // A week's prize stays secret until its vault opens or its winner has been drawn.
+    const vaults = WEEKS.map((w) => C.vaultFor(s, w, today()));
+    const shown = (week: number) => vaults[week - 1].open || !!rows.find((r) => r.week === week)?.winner_user_id;
     const view = (week: number, p: C.Prize) => {
       const d = rows.find((r) => r.week === week);
       const w = s.users.find((u) => u.id === d?.winner_user_id);
       return { id: week, week_number: week || null, prize_type: week ? 'weekly' : 'grand', title: p.title, description: p.description, emoji: p.emoji,
-        winner_user_id: w?.id ?? null, winner_name: w?.username ?? null, winner_emoji: w?.avatar_emoji ?? null, drawn_at: d?.drawn_at ?? null };
+        winner_user_id: w?.id ?? null, winner_name: w?.username ?? null, winner_emoji: w?.avatar_emoji ?? null, drawn_at: d?.drawn_at ?? null, vault: week ? { ...vaults[week - 1], open: shown(week) } : null };
     };
-    res.json([...WEEKS.map((w) => view(w.week, C.weeklyPrize(w.week))),
+    res.json([...WEEKS.map((w) => view(w.week, shown(w.week) ? C.weeklyPrize(w.week) : C.LOCKED_PRIZE)),
       view(0, open ? C.grandPrize() : { title: 'Locked', emoji: '🔒', description: 'Unlocks when the group reaches 50% of the goal.' })]);
   });
   app.get('/api/prizes/:week/entries', async (req, res) => {
@@ -322,13 +324,6 @@ export const createApp = (o: AppOptions) => {
     res.json(e.map((x) => ({ user_id: x.user.id, username: x.user.username, avatar_emoji: x.user.avatar_emoji, team_id: x.user.team_id,
       steps: x.steps, qualified: x.qualified, twists: x.twists, tickets: x.tickets })));
   });
-  app.get('/api/milestones/50-percent', async (_req, res) => {
-    const s = await loadSnapshot(pool);
-    if (!(await unlocked(s))) return void res.json({ achieved: false });
-    const by = (await pool.query("SELECT u.username, u.avatar_emoji FROM bot_posts b JOIN users u ON u.id = (b.payload->>'user_id')::int WHERE b.key='milestone:50'")).rows[0] ?? null;
-    res.json({ achieved: true, totalStepsAtTrigger: C.sumSteps(C.challengeLogs(s)), goal: C.groupGoal(s.users), triggeredBy: by, grandPrize: C.grandPrize() });
-  });
-
   // ---------- Admin tab (people listed in ADMINS) ----------
   app.use('/api/manage', (req, res, next) => { isAdmin((req as unknown as Walker).walker) ? next() : res.status(403).json({ error: 'Admins only.' }); });
   const readWalker = async (b: any, id: number | null) => {

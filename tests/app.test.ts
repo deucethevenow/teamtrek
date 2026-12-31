@@ -120,7 +120,7 @@ describe.skipIf(!url)('server (needs TEST_DATABASE_URL)', () => {
     const entry = { step_count: 100, activity_type: 'Walking', date_logged: '2027-01-04' };
     it('blocks everything on the website when signed out', async () => {
       me = null;
-      for (const p of ['/api/teams', '/api/users', '/api/logs', '/api/prizes', '/api/prizes/1/entries', '/api/milestones/50-percent', '/api/me']) expect((await api('GET', p)).status, p).toBe(401);
+      for (const p of ['/api/teams', '/api/users', '/api/logs', '/api/prizes', '/api/prizes/1/entries', '/api/me']) expect((await api('GET', p)).status, p).toBe(401);
       for (const [m, p] of [['POST', '/api/logs'], ['PATCH', '/api/logs/1'], ['DELETE', '/api/logs/1']]) expect((await api(m, p, entry)).status).toBe(401);
       expect((await api('GET', '/api/config')).body.publishableKey).toMatch(/^pk_test_/);
       expect(JSON.stringify((await api('GET', '/api/config')).body)).not.toContain('sk_test');
@@ -271,7 +271,27 @@ describe.skipIf(!url)('server (needs TEST_DATABASE_URL)', () => {
       await log({ user_id, step_count: 5000, activity_type: 'Walking', date_logged: '2027-01-03' });
       expect(sent.filter((m) => m.text.startsWith('Halfway'))).toHaveLength(1);
       expect((await grand()).title).not.toBe('Locked');
-      expect((await api('GET', '/api/milestones/50-percent')).body).toMatchObject({ achieved: true, triggeredBy: { username: 'Jack' } });
+    });
+    it('keeps the weekly prize secret until the group cracks the vault, then announces it once', async () => {
+      const wk1 = async () => (await api('GET', '/api/prizes')).body[0];
+      const names = ['Jack', 'Deuce', 'Ali', 'Courtney', 'Anderson'];
+      for (let i = 0; i < 29; i++) await put(names[i % 5], C.addDays('2027-01-01', Math.floor(i / 5) % 5), 100, i > 24 ? 'Running' : 'Walking');
+      expect(await wk1()).toMatchObject({ title: 'Locked in the vault', vault: { entries: 29, target: 30, open: false } });
+      expect(JSON.stringify((await api('GET', '/api/prizes')).body)).not.toContain('Better Sleep Kit');
+      const post = { step_count: 100, activity_type: 'Walking', date_logged: '2027-01-05' };
+      await api('POST', '/api/logs', post); await api('POST', '/api/logs', post);
+      expect(sent.filter((m) => m.text.includes('vault is OPEN'))).toHaveLength(1);
+      expect((await wk1()).title).toBe('Better Sleep Kit');
+    });
+    it('reveals the prize with the winner even if the vault never opened', async () => {
+      await put('Jack', '2027-01-02', 45000);
+      at('2027-01-11', 9); await cron('morning');
+      expect(all()).toContain('Better Sleep Kit');
+      expect((await api('GET', '/api/prizes')).body[0]).toMatchObject({ title: 'Better Sleep Kit', winner_name: 'Jack' });
+    });
+    it('celebrates level ups', async () => {
+      await slash('9000'); expect(all()).not.toContain('LEVEL UP');
+      await slash('2000'); expect(all()).toContain('LEVEL UP');
     });
     it('protects scheduler and admin routes', async () => {
       for (const p of ['/api/cron/morning', '/api/admin/redraw/1', '/api/admin/test-slack']) {

@@ -5,7 +5,7 @@
  * avoid the timezone bug that started every raffle week a day early in 2025.
  */
 import {
-  CHALLENGE, WEEKS, TWISTS, WEEKLY_PRIZES, GRAND_PRIZE, PRIZES_APPROVED, BONUS_ACTIVITIES, Twist,
+  CHALLENGE, WEEKS, TWISTS, WEEKLY_PRIZES, GRAND_PRIZE, PRIZES_APPROVED, BONUS_ACTIVITIES, LEVELS, VAULT, Twist,
 } from '../challenge.config';
 
 export interface TeamRow { id: number; name: string; color_hex: string; icon: string }
@@ -174,6 +174,28 @@ export const pickWinner = <T extends { tickets: number }>(entries: T[], rand: nu
 };
 
 // ---------- prizes ----------
+// ---------- prize vault ----------
+export interface Vault { week: number; entries: number; target: number; pct: number; open: boolean; over: boolean; hint: string | null }
+/** Entries counted toward a week's vault: everyone's, up to a few per walker per day. */
+export const vaultFor = (s: Snapshot, w: Week, today: string): Vault => {
+  const perDay: Record<string, number> = {};
+  s.logs.forEach((l) => { if (l.date_logged >= w.start && l.date_logged <= w.end) { const k = `${l.user_id}:${l.date_logged}`; perDay[k] = (perDay[k] ?? 0) + 1; } });
+  const entries = Object.values(perDay).reduce((n, x) => n + Math.min(x, VAULT.maxEntriesPerWalkerPerDay), 0);
+  const walkerDays = s.users.reduce((n, u) => { const first = maxDate(u.joined_on, w.start); return n + (first <= w.end ? daysBetween(first, w.end) + 1 : 0); }, 0);
+  const target = Math.max(1, Math.ceil(walkerDays * VAULT.entriesPerWalkerDay));
+  const pct = Math.min(100, Math.floor((entries / target) * 100));
+  return { week: w.week, entries, target, pct, open: entries >= target, over: today > w.end,
+    hint: pct >= 50 ? WEEKLY_PRIZES.find((p) => p.week === w.week)?.hint ?? null : null };
+};
+export const LOCKED_PRIZE: Prize = { title: 'Locked in the vault', emoji: '🔐', description: 'Every entry anyone logs turns the dial. Fill it together to see what\'s inside.' };
+
+// ---------- levels ----------
+export const levelFor = (steps: number) => {
+  const i = LEVELS.reduce((best, l, k) => (steps >= l.steps ? k : best), 0);
+  const next = LEVELS[i + 1] ?? null;
+  return { number: i + 1, ...LEVELS[i], next, pct: next ? Math.floor(((steps - LEVELS[i].steps) / (next.steps - LEVELS[i].steps)) * 100) : 100 };
+};
+
 export interface Prize { title: string; emoji: string; description: string; benefit?: string; tip?: string }
 export const weeklyPrize = (week: number): Prize => {
   const p = WEEKLY_PRIZES.find((x) => x.week === week);
