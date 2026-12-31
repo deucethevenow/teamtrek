@@ -14,6 +14,8 @@ A team step challenge with a website, a Slack bot and prize drawings.
 | Daily goal | 7,000 steps |
 | Squads | Two. Scored on average steps per walker per day, so uneven squads are fair |
 | Weekly raffle | Reach 60% of the week's goal to get a ticket. Drawn Mondays in the 9 AM post |
+| Prize vault | Each weekly prize stays secret until the group logs enough entries that week (up to 3 a day per person count). A hint shows at halfway. If it never opens, the prize is revealed with the winner |
+| Levels | 8 levels based on your total steps, from Couch Commander to Walking Legend |
 | Daily Twist | A mini-challenge every morning. Completing it adds a raffle ticket |
 | Grand prize | Reach 151,900 steps (70%). Revealed when the group hits 50%. Drawn Feb 2, 2 PM MT |
 
