@@ -59,6 +59,8 @@ check_clerk() { # prints what's wrong, or nothing if the keys work
   [[ "$PK" =~ ^pk_(test|live)_[A-Za-z0-9+/=_-]+$ ]] || { echo "The publishable key should start with pk_test_ and have no dots or spaces in it."; return; }
   [[ "$SK" == sk_* ]] || { echo "The secret key should start with sk_test_. What you pasted starts with \"${SK:0:3}\"."; return; }
   [[ "$SK" =~ ^sk_(test|live)_[A-Za-z0-9]+$ ]] || { echo "The secret key has characters that don't belong. If it was showing as dots, use Clerk's copy button instead of selecting it."; return; }
+  # Live keys load sign-in from clerk.<app address>, which needs DNS we can't add on a run.app address.
+  if [[ "$PK$SK" == *_live_* && "$URL" == *.run.app ]]; then echo "Those are live keys (pk_live_ / sk_live_). This app needs the test ones. In Clerk, switch Production to Development at the top of the page, then copy the keys that start with pk_test_ and sk_test_."; return; fi
   [[ "${PK:3:4}" == "${SK:3:4}" ]] || { echo "One key is 'test' and the other is 'live'. Both should be test keys, from Development."; return; }
   local code; code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SK" https://api.clerk.com/v1/jwks || true)
   case "$code" in
