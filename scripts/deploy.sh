@@ -45,8 +45,10 @@ if ! has_secret TEAMTREK_DATABASE_URL; then
 fi
 
 say "Slack keys"
-has_secret SLACK_BOT_TOKEN || { read -r -s -p "Slack Bot Token (Slack app > OAuth & Permissions, starts with xoxb-): " V; echo; printf '%s' "$V" | put_secret SLACK_BOT_TOKEN; }
-has_secret TEAMTREK_SIGNING_SECRET || { read -r -s -p "Slack Signing Secret (Slack app > Basic Information > Signing Secret > Show): " V; echo; [[ "$V" =~ ^[0-9a-f]{32}$ ]] || fail "That doesn't look like a signing secret (32 letters/numbers). Run the script again."; printf '%s' "$V" | put_secret TEAMTREK_SIGNING_SECRET; }
+# Asked for once. Run with RESET_SLACK=1 to switch to a different Slack app.
+keep() { [[ -z "${RESET_SLACK:-}" ]] && has_secret "$1"; }
+keep SLACK_BOT_TOKEN || { read -r -s -p "Slack Bot Token (Slack app > OAuth & Permissions, starts with xoxb-): " V; echo; [[ "$V" == xoxb-* ]] || fail "The bot token should start with xoxb-. Run the script again."; printf '%s' "$V" | put_secret SLACK_BOT_TOKEN; }
+keep TEAMTREK_SIGNING_SECRET || { read -r -s -p "Slack Signing Secret (Slack app > Basic Information > Signing Secret > Show): " V; echo; [[ "$V" =~ ^[0-9a-f]{32}$ ]] || fail "That doesn't look like a signing secret (32 letters/numbers). Run the script again."; printf '%s' "$V" | put_secret TEAMTREK_SIGNING_SECRET; }
 if ! has_secret SLACK_CHANNEL_ID || [[ "$(g secrets versions access latest --secret=SLACK_CHANNEL_ID)" != "$CHANNEL" ]]; then printf '%s' "$CHANNEL" | put_secret SLACK_CHANNEL_ID; fi
 has_secret TEAMTREK_ADMIN_SECRET || openssl rand -hex 32 | tr -d '\n' | put_secret TEAMTREK_ADMIN_SECRET
 ADMIN=$(g secrets versions access latest --secret=TEAMTREK_ADMIN_SECRET)
